@@ -48,8 +48,8 @@ export default function Students() {
       </div>
 
       {list.isLoading ? <Spinner /> : students.length === 0 ? <EmptyState title="لا يوجد طلاب" description="سيظهر الطلاب المسجلون هنا." icon={<Users />} /> : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
+        <Card className="min-w-0 overflow-hidden">
+          <div className="max-w-full overflow-x-auto">
             <table className="w-full min-w-[760px] text-right text-sm">
               <thead className="bg-slate-50 text-xs font-extrabold text-muted">
                 <tr><th className="p-4">الطالب</th><th className="p-4">التسجيل</th><th className="p-4">صلاحيات</th><th className="p-4">مدفوعات</th><th className="p-4">اختبارات</th><th className="p-4">دروس مكتملة</th><th className="p-4"></th></tr>

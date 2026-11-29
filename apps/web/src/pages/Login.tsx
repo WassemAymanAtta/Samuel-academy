@@ -90,8 +90,8 @@ export default function Login() {
           <Field label="كلمة المرور">
             <div className="relative">
               <LockKeyhole className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <TextInput type={show ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="pr-10 code-ltr text-left" dir="ltr" />
-              <button type="button" onClick={() => setShow(!show)} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy" aria-label="إظهار كلمة المرور">
+              <TextInput type={show ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="pl-11 pr-10 code-ltr text-left" dir="ltr" />
+              <button type="button" onClick={() => setShow(!show)} className="absolute left-0 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-50 hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/30" aria-label="إظهار كلمة المرور">
                 {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
@@ -102,9 +102,17 @@ export default function Login() {
         {showDemoAccounts && (
           <div className="mt-6 space-y-3 md:hidden">
             {demoAccounts.map((account) => (
-              <button key={account.email} onClick={() => { setEmail(account.email); setPassword(account.password); }} className="w-full rounded-xl bg-canvas p-3 text-right text-xs">
-                <span className="font-extrabold text-teal-dark">DEMO · {account.label}</span>
-                <span className="code-ltr mr-2 text-muted">{account.email}</span>
+              <button
+                key={account.email}
+                onClick={() => { setEmail(account.email); setPassword(account.password); }}
+                className="w-full min-w-0 rounded-xl border border-line bg-canvas p-4 text-right transition hover:border-teal"
+              >
+                <span className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-extrabold text-teal-dark">حساب {account.label}</span>
+                  <span className="shrink-0 rounded-lg bg-gold-light px-2.5 py-1 text-[10px] font-extrabold text-amber-800">DEMO</span>
+                </span>
+                <span className="code-ltr mt-2 block truncate text-sm text-navy">{account.email}</span>
+                <span className="code-ltr mt-0.5 block text-xs text-muted">{account.password}</span>
               </button>
             ))}
           </div>

@@ -33,7 +33,7 @@ export default function Results() {
     return (
       <div className="mx-auto max-w-3xl animate-fade-up">
         <Link to="/app/results" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> كل الدرجات</Link>
-        <Card className="overflow-hidden">
+        <Card className="min-w-0 overflow-hidden">
           <div className="bg-navy p-6 text-white">
             <p className="text-xs font-bold text-teal-200">{formatDate(attempt.submittedAt)}</p>
             <h1 className="mt-1 text-2xl font-extrabold">{attempt.examTitle}</h1>
@@ -69,8 +69,8 @@ export default function Results() {
       {attempts.length === 0 ? (
         <EmptyState title="لا توجد درجات بعد" description="افتح اختباراً من أي كورس وابدأ أول محاولة." action={<Link to="/app/catalog"><ButtonLink>تصفّح الكورسات</ButtonLink></Link>} />
       ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
+        <Card className="min-w-0 overflow-hidden">
+          <div className="max-w-full overflow-x-auto">
             <table className="w-full min-w-[640px] text-right text-sm">
               <thead className="bg-slate-50 text-xs font-extrabold text-muted"><tr><th className="p-4">الاختبار</th><th className="p-4">الكورس</th><th className="p-4">التاريخ</th><th className="p-4">الدرجة</th><th className="p-4">الحالة</th><th className="p-4"></th></tr></thead>
               <tbody className="divide-y divide-slate-100">

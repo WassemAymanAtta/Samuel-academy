@@ -86,12 +86,7 @@ button {
   font-family: inherit;
 }
 
-input[type='text'],
-input[type='email'],
-input[type='password'],
-input[type='number'],
-select,
-textarea {
+:where(input[type='text'], input[type='email'], input[type='password'], input[type='number'], select, textarea) {
   @apply w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted focus:border-teal focus:ring-2 focus:ring-teal/15;
 }
 

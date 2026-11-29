@@ -296,9 +296,9 @@ export default function Content() {
         ))}
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="min-w-0 overflow-hidden">
         {tab === 'subjects' && (
-          <div className="overflow-x-auto">
+          <div className="max-w-full overflow-x-auto">
             <table className="w-full min-w-[640px] text-right text-sm">
             <thead className="bg-slate-50 text-xs font-extrabold text-muted"><tr><th className="p-4">المادة</th><th className="p-4">المعرّف</th><th className="p-4">الكورسات</th><th className="p-4">الترتيب</th><th className="p-4">إجراءات</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
@@ -310,7 +310,7 @@ export default function Content() {
           </div>
         )}
         {tab === 'courses' && (
-          <div className="overflow-x-auto">
+          <div className="max-w-full overflow-x-auto">
             <table className="w-full min-w-[700px] text-right text-sm">
             <thead className="bg-slate-50 text-xs font-extrabold text-muted"><tr><th className="p-4">الكورس</th><th className="p-4">المادة</th><th className="p-4">المستوى</th><th className="p-4">PDF</th><th className="p-4">الوحدات</th><th className="p-4">إجراءات</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
@@ -322,7 +322,7 @@ export default function Content() {
           </div>
         )}
         {tab === 'units' && (
-          <div className="overflow-x-auto">
+          <div className="max-w-full overflow-x-auto">
             <table className="w-full min-w-[700px] text-right text-sm">
             <thead className="bg-slate-50 text-xs font-extrabold text-muted"><tr><th className="p-4">الوحدة</th><th className="p-4">الكورس</th><th className="p-4">PDF</th><th className="p-4">الدروس</th><th className="p-4">الترتيب</th><th className="p-4">إجراءات</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
@@ -334,7 +334,7 @@ export default function Content() {
           </div>
         )}
         {tab === 'lessons' && (
-          <div className="overflow-x-auto">
+          <div className="max-w-full overflow-x-auto">
             <table className="w-full min-w-[760px] text-right text-sm">
             <thead className="bg-slate-50 text-xs font-extrabold text-muted"><tr><th className="p-4">الدرس</th><th className="p-4">الوحدة / الكورس</th><th className="p-4">فيديو</th><th className="p-4">PDF</th><th className="p-4">إجراءات</th></tr></thead>
             <tbody className="divide-y divide-slate-100">

@@ -68,9 +68,9 @@ export default function Products() {
       <PageHeader title="الباقات والأسعار" subtitle="حدّث الأسعار بالجنيه المصري ومدد الوصول — التغييرات تنعكس فوراً على واجهة الطالب" action={<Button onClick={() => open()}><Plus className="h-4 w-4" /> باقة جديدة</Button>} />
       {error && <div className="mb-5"><Alert kind="error">{error}</Alert></div>}
 
-      <Card className="overflow-hidden">
+      <Card className="min-w-0 overflow-hidden">
         {(products.data?.products ?? []).length === 0 && <EmptyState icon={<Tag />} title="لا توجد باقات" description="أنشئ باقة اشتراك أو وحدة أو درس." />}
-        <div className="overflow-x-auto">
+        <div className="max-w-full overflow-x-auto">
           <table className="w-full min-w-[860px] text-right text-sm">
             <thead className="bg-slate-50 text-xs font-extrabold text-muted"><tr><th className="p-4">الباقة</th><th className="p-4">النوع</th><th className="p-4">السعر</th><th className="p-4">المدة</th><th className="p-4">المحتوى المرتبط</th><th className="p-4">الحالة</th><th className="p-4">إجراءات</th></tr></thead>
             <tbody className="divide-y divide-slate-100">

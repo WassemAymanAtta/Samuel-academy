@@ -30,8 +30,8 @@ export default function Progress() {
         <Select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)}><option value="">كل الكورسات</option>{(data?.courses ?? []).map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</Select>
       </div>
 
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+      <Card className="min-w-0 overflow-hidden">
+        <div className="max-w-full overflow-x-auto">
           <table className="w-full min-w-[880px] text-right text-sm">
             <thead className="bg-slate-50 text-xs font-extrabold text-muted"><tr><th className="p-4">الطالب</th><th className="p-4">الكورس</th><th className="p-4">المادة</th><th className="p-4">التقدّم</th><th className="p-4">متوسط الاختبارات</th><th className="p-4">آخر نشاط</th></tr></thead>
             <tbody className="divide-y divide-slate-100">

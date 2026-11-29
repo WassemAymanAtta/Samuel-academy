@@ -37,13 +37,13 @@ export default function AdminDashboard() {
       </div>
 
       <div className="mt-8 grid gap-6 xl:grid-cols-3">
-        <section className="xl:col-span-2">
+        <section className="min-w-0 xl:col-span-2">
           <h2 className="mb-4 text-lg font-extrabold text-navy">أحدث طلبات الدفع</h2>
           {data.recentPayments.length === 0 ? (
             <EmptyState title="لا توجد طلبات معلّقة" description="ستظهر طلبات الطلاب هنا فور إرسالها." />
           ) : (
-            <Card className="overflow-hidden">
-              <div className="overflow-x-auto">
+            <Card className="min-w-0 overflow-hidden">
+              <div className="max-w-full overflow-x-auto">
                 <table className="w-full min-w-[640px] text-right text-sm">
                   <thead className="bg-slate-50 text-xs font-extrabold text-muted"><tr><th className="p-4">الطالب</th><th className="p-4">الباقة</th><th className="p-4">المرجع</th><th className="p-4">المبلغ</th><th className="p-4"></th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
@@ -64,7 +64,7 @@ export default function AdminDashboard() {
           )}
         </section>
 
-        <section>
+        <section className="min-w-0">
           <h2 className="mb-4 text-lg font-extrabold text-navy">إدارة سريعة</h2>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
             {sections.map(({ to, label, note, icon: Icon }) => (

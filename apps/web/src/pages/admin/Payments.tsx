@@ -53,8 +53,8 @@ export default function Payments() {
       {payments.isLoading ? <Spinner /> : items.length === 0 ? (
         <EmptyState icon={<CreditCard />} title="لا توجد طلبات في هذا التصنيف" description="ستظهر طلبات الطلاب هنا فور إرسالها." />
       ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
+        <Card className="min-w-0 overflow-hidden">
+          <div className="max-w-full overflow-x-auto">
             <table className="w-full min-w-[860px] text-right text-sm">
               <thead className="bg-slate-50 text-xs font-extrabold text-muted"><tr><th className="p-4">الطالب</th><th className="p-4">الباقة</th><th className="p-4">المرجع</th><th className="p-4">الوسيلة</th><th className="p-4">المبلغ</th><th className="p-4">التاريخ</th><th className="p-4">الحالة</th><th className="p-4"></th></tr></thead>
               <tbody className="divide-y divide-slate-100">

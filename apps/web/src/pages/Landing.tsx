@@ -60,7 +60,7 @@ export default function Landing() {
         </div>
 
         <div className="relative animate-fade-up">
-          <div className="absolute -left-6 -top-6 h-32 w-32 rounded-full bg-gold/20 blur-2xl" />
+          <div className="absolute left-0 -top-6 h-32 w-32 rounded-full bg-gold/20 blur-2xl" />
           <Card className="relative overflow-hidden">
             <div className="bg-navy px-6 py-5 text-white">
               <div className="flex items-center justify-between">
