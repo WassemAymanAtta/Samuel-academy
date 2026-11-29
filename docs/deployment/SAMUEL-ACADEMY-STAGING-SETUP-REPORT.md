@@ -501,6 +501,24 @@ No deployment blocker remains.
 
 > # FINAL VERDICT: STAGING READY
 
+### 17.19 Temporary Staging demo phase and mobile UI fixes (2026-11-29)
+
+This section records the temporary demo phase requested after §17.18. The infrastructure verdict above remains valid; the values below supersede only the demo/login settings for Staging while the demo is running.
+
+| Item | Result |
+|---|---|
+| Branch | `staging/sa11-20261126` |
+| Commits | `eabcaa5` — restored demo accounts, Staging-only demo mode and suspended device binding; `d955abb` — mobile login spacing and table overflow fixes |
+| Staging demo accounts | `admin@samuelacademy.com` / `Admin@12345` and `student@samuelacademy.com` / `Student@12345`; both verified live via `POST /api/auth/login` (`200`, correct roles, token issued) |
+| Live public config | `https://samuel-academy-staging-api.vercel.app/api/auth/config` reports `demoMode:true`; synthetic payment details only, no secrets |
+| Canonical web | `https://samuel-academy-staging.vercel.app` serves CSS `index-CrYKk-zh.css`; served bundle contains all four UI fixes |
+| Eye-icon spacing | Password input `padding-left:44px`, `padding-right:40px`; eye button `40×40` with a 4px gap to password text |
+| Responsive audit | Local Playwright audit: 12 routes × 6 widths (360/390/414/768/1024/1440) = 72 checks, `0` horizontal-overflow failures |
+| Live login check | 360/390/414/768/1024/1440 widths: `scrollWidth === clientWidth`, 4 demo-card buttons visible, zero page errors |
+| Production safety | Device-binding and demo-mode code paths remain keyed to the exact Staging database `samuel_academy_staging`; no Production project, database or secret was accessed |
+
+At Production delivery, keep `SESSION_BINDING_ENABLED` unset/true, `STAGING_DEMO_MODE` unset and `DEMO_MODE=false`; pointing the app at the real Production database automatically restores one-device sessions and hides demo cards. The original demo accounts are Staging-only fixtures and should be removed then.
+
 ---
 
 ## Appendix A — Neon skill and MCP setup changes
