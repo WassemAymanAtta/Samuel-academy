@@ -97,6 +97,20 @@ export function createApp() {
     }),
   );
   app.use('/api/admin/uploads', uploadRouter);
+
+  // The import preview also accepts raw bytes; authenticate before buffering.
+  app.use('/api/admin/exams/:id/questions/import/preview', requireAuth, requireAdmin);
+  app.use(
+    '/api/admin/exams/:id/questions/import/preview',
+    express.raw({
+      type: [
+        'application/pdf',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/octet-stream',
+      ],
+      limit: config.maxUploadBytes,
+    }),
+  );
   app.use('/api/admin', adminRouter);
 
   app.use((_req, _res, next) => next(notFound('الصفحة المطلوبة غير موجودة')));

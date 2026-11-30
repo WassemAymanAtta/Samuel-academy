@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { AccountStatus } from '@prisma/client';
 import { z } from 'zod';
 import { asyncHandler, badRequest, conflict, notFound } from '../lib/errors';
@@ -7,7 +7,9 @@ import { prisma } from '../lib/prisma';
 import { grantExpiry } from '../services/access';
 import { slugify } from '../lib/util';
 import { securityEvent } from '../lib/logging';
-import { questionSchema } from '../lib/questionValidation';
+import { questionSchema, questionTypes } from '../lib/questionValidation';
+import { buildImportTemplate, parseExamImportText, type ExamImportPreview } from '../services/examImport';
+import { extractDocumentText } from '../services/documentText';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
@@ -17,6 +19,18 @@ const optionalText = z.string().trim().max(2000).optional().nullable();
 const optionalUrl = z.string().trim().max(500).url('رابط غير صالح').optional().nullable();
 const fileRef = z.string().min(1).optional().nullable();
 const id = z.string().min(1);
+
+function requestedImportType(req: Request): z.infer<typeof questionTypes> {
+  const parsed = questionTypes.safeParse(req.query.type ?? 'MCQ');
+  if (!parsed.success) throw badRequest('نوع السؤال غير صالح');
+  return parsed.data;
+}
+
+function requestedFileName(req: Request): string {
+  const raw = req.query.fileName ?? req.header('x-file-name') ?? 'document.pdf';
+  const value = typeof raw === 'string' ? raw : String(Array.isArray(raw) ? raw[0] : raw);
+  return value.slice(0, 200);
+}
 
 const pdfFields = {
   pdfUrl: optionalUrl,
@@ -413,6 +427,28 @@ adminRouter.delete(
   asyncHandler(async (req, res) => {
     await prisma.exam.delete({ where: { id: req.params.id } });
     res.json({ ok: true });
+  }),
+);
+
+// ---------- Exam question import ----------
+adminRouter.get(
+  '/exams/:id/questions/import/template',
+  asyncHandler(async (req, res) => {
+    const type = requestedImportType(req);
+    res.set('Content-Type', 'text/plain; charset=utf-8').send(buildImportTemplate(type));
+  }),
+);
+
+adminRouter.post(
+  '/exams/:id/questions/import/preview',
+  asyncHandler(async (req, res) => {
+    const type = requestedImportType(req);
+    const exam = await prisma.exam.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!exam) throw notFound('الاختبار غير موجود');
+
+    const text = await extractDocumentText(requestedFileName(req), req.body as Buffer);
+    const preview: ExamImportPreview = parseExamImportText(text, type);
+    res.json(preview);
   }),
 );
 
