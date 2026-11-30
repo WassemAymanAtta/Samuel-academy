@@ -7,6 +7,7 @@ import { prisma } from '../lib/prisma';
 import { grantExpiry } from '../services/access';
 import { slugify } from '../lib/util';
 import { securityEvent } from '../lib/logging';
+import { questionSchema } from '../lib/questionValidation';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
@@ -104,47 +105,6 @@ const examSchema = z
   .refine((data) => !!data.unitId || !!data.lessonId, {
     message: 'الاختبار يجب أن يرتبط بوحدة أو درس',
     path: ['unitId'],
-  });
-
-const optionSchema = z.object({
-  text: z.string().trim().min(1).max(300),
-  isCorrect: z.boolean().default(false),
-  sortOrder: z.number().int().default(0),
-});
-
-const questionTypes = z.enum(['MCQ', 'TRUE_FALSE', 'MULTIPLE_SELECT', 'SHORT_ANSWER']);
-
-const questionSchema = z
-  .object({
-    examId: id,
-    type: questionTypes,
-    prompt: z.string().trim().min(3).max(1000),
-    explanation: optionalText,
-    expectedAnswer: z.string().trim().max(300).optional().nullable(),
-    points: z.number().int().min(1).max(20).default(1),
-    sortOrder: z.number().int().default(0),
-    options: z.array(optionSchema).max(50).default([]),
-  })
-  .superRefine((data, ctx) => {
-    if (data.type === 'SHORT_ANSWER') {
-      if (!data.expectedAnswer) {
-        ctx.addIssue({ code: 'custom', path: ['expectedAnswer'], message: 'الإجابة النموذجية مطلوبة' });
-      }
-      return;
-    }
-    const correct = data.options.filter((o) => o.isCorrect).length;
-    if (data.options.length < 2) {
-      ctx.addIssue({ code: 'custom', path: ['options'], message: 'اختر خيارين على الأقل' });
-    }
-    if (correct < 1) {
-      ctx.addIssue({ code: 'custom', path: ['options'], message: 'حدد إجابة صحيحة واحدة على الأقل' });
-    }
-    if ((data.type === 'MCQ' || data.type === 'TRUE_FALSE') && correct !== 1) {
-      ctx.addIssue({ code: 'custom', path: ['options'], message: 'يجب تحديد إجابة صحيحة واحدة فقط' });
-    }
-    if (data.type === 'TRUE_FALSE' && data.options.length !== 2) {
-      ctx.addIssue({ code: 'custom', path: ['options'], message: 'سؤال صح/خطأ يحتاج خيارين' });
-    }
   });
 
 const productSchema = z
