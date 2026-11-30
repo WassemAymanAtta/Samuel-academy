@@ -1,5 +1,5 @@
 import { Router, type Request } from 'express';
-import type { AccountStatus } from '@prisma/client';
+import type { AccountStatus, AnswerOption, Question } from '@prisma/client';
 import { z } from 'zod';
 import { asyncHandler, badRequest, conflict, notFound } from '../lib/errors';
 import { requireAdmin, requireAuth } from '../lib/auth';
@@ -7,7 +7,12 @@ import { prisma } from '../lib/prisma';
 import { grantExpiry } from '../services/access';
 import { slugify } from '../lib/util';
 import { securityEvent } from '../lib/logging';
-import { questionSchema, questionTypes } from '../lib/questionValidation';
+import {
+  questionImportRowSchema,
+  questionSchema,
+  questionTypes,
+  type QuestionImportRow,
+} from '../lib/questionValidation';
 import { buildImportTemplate, parseExamImportText, type ExamImportPreview } from '../services/examImport';
 import { extractDocumentText } from '../services/documentText';
 
@@ -30,6 +35,26 @@ function requestedFileName(req: Request): string {
   const raw = req.query.fileName ?? req.header('x-file-name') ?? 'document.pdf';
   const value = typeof raw === 'string' ? raw : String(Array.isArray(raw) ? raw[0] : raw);
   return value.slice(0, 200);
+}
+
+/** The route exam owns every created question; client-supplied examId/sortOrder are discarded. */
+function importQuestionData(row: QuestionImportRow, examId: string, sortOrder: number) {
+  return {
+    examId,
+    type: row.type,
+    prompt: row.prompt,
+    explanation: row.explanation,
+    expectedAnswer: row.expectedAnswer,
+    points: row.points,
+    sortOrder,
+    options: {
+      create: row.options.map((option, index) => ({
+        text: option.text,
+        isCorrect: option.isCorrect,
+        sortOrder: option.sortOrder ?? index,
+      })),
+    },
+  };
 }
 
 const pdfFields = {
@@ -449,6 +474,39 @@ adminRouter.post(
     const text = await extractDocumentText(requestedFileName(req), req.body as Buffer);
     const preview: ExamImportPreview = parseExamImportText(text, type);
     res.json(preview);
+  }),
+);
+
+adminRouter.post(
+  '/exams/:id/questions/import/commit',
+  asyncHandler(async (req, res) => {
+    const { questions } = z
+      .object({ questions: z.array(questionImportRowSchema).min(1).max(200) })
+      .parse(req.body);
+
+    const exam = await prisma.exam.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, questions: { select: { sortOrder: true } } },
+    });
+    if (!exam) throw notFound('الاختبار غير موجود');
+
+    const maxSortOrder = exam.questions.reduce((max, question) => Math.max(max, question.sortOrder), -1);
+    const base = maxSortOrder + 1;
+
+    const created = await prisma.$transaction(async (tx) => {
+      const rows: Array<Question & { options: AnswerOption[] }> = [];
+      for (const [index, row] of questions.entries()) {
+        rows.push(
+          await tx.question.create({
+            data: importQuestionData(row, exam.id, base + index),
+            include: { options: { orderBy: { sortOrder: 'asc' } } },
+          }),
+        );
+      }
+      return rows;
+    });
+
+    res.status(201).json({ questions: created });
   }),
 );
 
