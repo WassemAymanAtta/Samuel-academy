@@ -21,6 +21,10 @@ interface ImportedRow {
   options: ImportedOption[];
 }
 
+interface PreviewQuestion extends ImportedRow {
+  row?: number;
+}
+
 interface ReviewRow extends ImportedRow {
   sourceRow: number;
 }
@@ -37,7 +41,7 @@ interface PreviewWarning {
 }
 
 interface PreviewResponse {
-  questions: ImportedRow[];
+  questions: PreviewQuestion[];
   warnings: PreviewWarning[];
   issues: PreviewIssue[];
 }
@@ -274,7 +278,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
         file,
         mimeType,
       );
-      setRows((result.questions ?? []).map((row, index) => normalizeRow(row, index, index + 1)));
+      setRows((result.questions ?? []).map((row, index) => normalizeRow(row, index, row.row ?? index + 1)));
       setWarnings(result.warnings ?? []);
       setIssues(result.issues ?? []);
     } catch (err) {
@@ -294,7 +298,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
     try {
       const payload = {
         questions: rows.map((row, index) => {
-          const { sourceRow: _sourceRow, ...question } = normalizeRow(row, index, row.sourceRow);
+          const { sourceRow: _sourceRow, row: _row, ...question } = normalizeRow(row, index, row.sourceRow) as ReviewRow & { row?: number };
           return question;
         }),
       };
@@ -384,10 +388,25 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
         {(warnings.length > 0 || issues.length > 0) && (() => {
           const rowSet = new Set(rows.map((row) => row.sourceRow));
           const globalWarnings = warnings.filter((warning) => warning.row === 0 || !rowSet.has(warning.row));
-          return globalWarnings.length > 0 ? (
-            <Alert kind="warning">
-              {globalWarnings.map((warning, index) => <div key={index}>{warning.row > 0 ? `سؤال ${warning.row}: ` : ''}{warning.message}</div>)}
-            </Alert>
+          const globalIssues = issues.filter((issue) => issue.row === 0 || !rowSet.has(issue.row));
+          return globalWarnings.length > 0 || globalIssues.length > 0 || issues.length > 0 ? (
+            <div className="space-y-2">
+              {issues.length > 0 && (
+                <Alert kind="error">
+                  <div>{`يوجد ${issues.length} مشكلة تمنع الحفظ حتى يتم إصلاحها.`}</div>
+                  {globalIssues.map((issue, index) => (
+                    <div key={index} className="mt-1 text-xs">
+                      {issue.row > 0 ? `سؤال ${issue.row}: ` : ''}{issue.message}
+                    </div>
+                  ))}
+                </Alert>
+              )}
+              {globalWarnings.length > 0 && (
+                <Alert kind="warning">
+                  {globalWarnings.map((warning, index) => <div key={index}>{warning.row > 0 ? `سؤال ${warning.row}: ` : ''}{warning.message}</div>)}
+                </Alert>
+              )}
+            </div>
           ) : null;
         })()}
 
