@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ClipboardList, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ClipboardList, FileUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ApiError, api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Select, Spinner, TextArea, TextInput } from '../../components/ui';
+import ExamImportModal from '../../components/admin/ExamImportModal';
 import type { ContentTree } from './Content';
 
 interface ExamRow {
@@ -30,6 +31,7 @@ export default function Exams() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [examForm, setExamForm] = useState<{ form: ExamForm; id?: string } | null>(null);
   const [questionForm, setQuestionForm] = useState<{ form: QuestionForm; id?: string } | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [error, setError] = useState('');
 
   const exams = useQuery({ queryKey: queryKeys.adminExams, queryFn: () => api.get<{ exams: ExamRow[] }>('/api/admin/exams') });
@@ -144,7 +146,8 @@ export default function Exams() {
                   <h2 className="text-lg font-extrabold text-navy">{selected.title}</h2>
                   <p className="mt-1 text-xs text-muted">{selected.description ?? 'لا يوجد وصف'} · درجة النجاح {selected.passingScore}%</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="teal" onClick={() => setImportOpen(true)}><FileUp className="h-3.5 w-3.5" /> استيراد من ملف</Button>
                   <Button size="sm" variant="outline" onClick={() => openExam(selected)}><Pencil className="h-3.5 w-3.5" /> تعديل</Button>
                   <Button size="sm" variant="danger" onClick={() => { if (confirm('حذف الاختبار وكل أسئلته؟')) removeExam.mutate(selected.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
                 </div>
@@ -195,6 +198,15 @@ export default function Exams() {
           </form>
         )}
       </Modal>
+
+      {selected && (
+        <ExamImportModal
+          open={importOpen}
+          examId={selected.id}
+          onClose={() => setImportOpen(false)}
+          onImported={invalidate}
+        />
+      )}
 
       <Modal open={!!questionForm} onClose={() => setQuestionForm(null)} title={`${questionForm?.id ? 'تعديل' : 'إضافة'} سؤال`} wide>
         {questionForm && (
