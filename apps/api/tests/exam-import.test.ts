@@ -21,6 +21,7 @@ test('parses an MCQ with correct option, explanation and points', () => {
   assert.deepEqual(preview, {
     questions: [
       {
+        row: 1,
         type: 'MCQ',
         prompt: 'What is the capital of Egypt?',
         explanation: 'Cairo is the capital.',
@@ -41,6 +42,7 @@ test('parses TRUE_FALSE answers and synthesizes the two Arabic options', () => {
   const truePreview = parseExamImportText(['2. [TF] The sky is blue.', 'A: True'].join('\n'), 'MCQ');
   assert.deepEqual(truePreview.questions, [
     {
+      row: 2,
       type: 'TRUE_FALSE',
       prompt: 'The sky is blue.',
       points: 1,
@@ -171,6 +173,25 @@ test('preserves distinct repair messages for one option with no correct answer',
   assert.ok(preview.issues.every((issue) => issue.row === 1 && issue.field === 'options'));
 });
 
+test('exposes explicit source rows on preview questions for numbered documents', () => {
+  const preview = parseExamImportText(
+    [
+      '5. [MCQ] First question?',
+      'A) Alpha*',
+      'B) Beta',
+      'P: 21',
+      'Q: [MCQ] Second question?',
+      'A) Gamma',
+      'B) Delta',
+    ].join('\n'),
+    'MCQ',
+  );
+
+  assert.deepEqual(preview.questions.map((question) => question.row), [5, 6]);
+  assert.ok(preview.issues.some((issue) => issue.row === 5 && issue.field === 'points'));
+  assert.ok(preview.issues.some((issue) => issue.row === 6 && issue.field === 'options'));
+});
+
 test('numbers Q: rows after the last explicit question number', () => {
   const preview = parseExamImportText(
     [
@@ -187,6 +208,7 @@ test('numbers Q: rows after the last explicit question number', () => {
   );
 
   assert.deepEqual(preview.issues.map((issue) => issue.row), [5, 6]);
+  assert.deepEqual(preview.questions.map((question) => question.row), [5, 6]);
 });
 
 test('warns on A: for choice questions without changing correctness', () => {

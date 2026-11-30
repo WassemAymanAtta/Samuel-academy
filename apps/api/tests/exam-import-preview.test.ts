@@ -218,6 +218,7 @@ describe('Exam import preview and template endpoints', { concurrency: false }, (
 
     assert.equal(response.status, 200);
     assert.equal(response.body.questions.length, 1);
+    assert.equal(response.body.questions[0].row, 1);
     assert.equal(response.body.questions[0].type, 'MCQ');
     assert.equal(response.body.questions[0].prompt, 'What is the capital of Egypt?');
     assert.equal(response.body.questions[0].points, 2);
@@ -245,6 +246,7 @@ describe('Exam import preview and template endpoints', { concurrency: false }, (
 
     assert.equal(response.status, 200);
     assert.equal(response.body.questions.length, 1);
+    assert.equal(response.body.questions[0].row, 1);
     assert.equal(response.body.questions[0].prompt, 'What is the capital of Egypt?');
     assert.equal(response.body.questions[0].options[0].isCorrect, true);
     assert.deepEqual(response.body.issues, []);

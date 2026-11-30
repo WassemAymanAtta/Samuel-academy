@@ -8,9 +8,10 @@ import {
 export type QuestionType = z.infer<typeof questionTypes>;
 
 export type ExamImportIssue = { row: number; field: string; message: string };
+export type ExamImportQuestion = QuestionImportRow & { row: number };
 
 export type ExamImportPreview = {
-  questions: QuestionImportRow[];
+  questions: ExamImportQuestion[];
   warnings: Array<{ row: number; message: string }>;
   issues: ExamImportIssue[];
 };
@@ -77,7 +78,7 @@ function toIssue(row: number, issue: z.ZodIssue): ExamImportIssue {
 
 function finishDraft(
   draft: QuestionDraft,
-  questions: QuestionImportRow[],
+  questions: ExamImportQuestion[],
   issues: ExamImportIssue[],
 ): void {
   const options: OptionDraft[] =
@@ -108,7 +109,8 @@ function finishDraft(
 
   const result = questionImportRowSchema.safeParse(candidate);
   // Keep invalid rows in the preview so the teacher can repair them; Task 4 blocks the commit.
-  questions.push(result.success ? result.data : (candidate as QuestionImportRow));
+  const question = result.success ? result.data : (candidate as QuestionImportRow);
+  questions.push({ ...question, row: draft.row });
   if (!result.success) {
     for (const issue of result.error.issues) addIssue(toIssue(draft.row, issue));
   }
