@@ -1,7 +1,27 @@
 import path from 'node:path';
 import mammoth from 'mammoth';
-import { PDFParse } from 'pdf-parse';
 import { badRequest } from '../lib/errors';
+
+type PdfParseModule = typeof import('pdf-parse');
+let pdfParseModulePromise: Promise<PdfParseModule> | undefined;
+
+/**
+ * Vercel bundles this API as CommonJS. A static `pdf-parse` import resolves to
+ * the package's CJS entry, which eagerly executes browser canvas code and throws
+ * `ReferenceError: DOMMatrix is not defined` before any route can run. Resolve
+ * the package's ESM entry with a runtime-native `import()` only when a PDF is
+ * actually parsed; `require.resolve` stays as a bundler dependency hint and does
+ * not execute the module.
+ */
+function loadPdfParse(): Promise<PdfParseModule> {
+  if (!pdfParseModulePromise) {
+    void require.resolve('pdf-parse');
+    pdfParseModulePromise = new Function('specifier', 'return import(specifier)')(
+      'pdf-parse',
+    ) as Promise<PdfParseModule>;
+  }
+  return pdfParseModulePromise;
+}
 
 const PDF_MAGIC = Buffer.from('%PDF-', 'ascii');
 const DOCX_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]); // PK\x03\x04
@@ -20,8 +40,9 @@ export async function extractDocumentText(fileName: string, bytes: Buffer): Prom
   if (extension === '.pdf') {
     if (!startsWithMagic(bytes, PDF_MAGIC)) throw badRequest('ملف PDF غير صالح');
 
-    let parser: PDFParse | undefined;
+    let parser: import('pdf-parse').PDFParse | undefined;
     try {
+      const { PDFParse } = await loadPdfParse();
       parser = new PDFParse({ data: bytes });
       const result = await parser.getText({ pageJoiner: '\n' });
       return result.text;

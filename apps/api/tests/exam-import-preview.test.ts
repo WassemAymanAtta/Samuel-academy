@@ -6,6 +6,7 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
+import { extractDocumentText } from '../src/services/documentText';
 import { authHeaders } from './helpers';
 
 const app = createApp();
@@ -182,6 +183,20 @@ const previewPath = (examId: string, query = '') =>
   `/api/admin/exams/${examId}/questions/import/preview${query}`;
 const templatePath = (examId: string, query = '') =>
   `/api/admin/exams/${examId}/questions/import/template${query}`;
+
+describe('Document text extraction runtime safety', { concurrency: false }, () => {
+  it('loads DOCX text without a browser DOMMatrix global', async () => {
+    assert.equal(typeof (globalThis as { DOMMatrix?: unknown }).DOMMatrix, 'undefined');
+    const text = await extractDocumentText('questions.docx', docxWithParagraphs(['A: True']));
+    assert.match(text, /A: True/);
+    assert.equal(typeof (globalThis as { DOMMatrix?: unknown }).DOMMatrix, 'undefined');
+  });
+
+  it('loads PDF text only when a PDF is parsed', async () => {
+    const text = await extractDocumentText('questions.pdf', pdfWithText(['CAPITAL TEXT']));
+    assert.match(text, /CAPITAL TEXT/);
+  });
+});
 
 describe('Exam import preview and template endpoints', { concurrency: false }, () => {
   beforeEach(reset);
