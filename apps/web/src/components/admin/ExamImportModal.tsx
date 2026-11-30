@@ -21,6 +21,10 @@ interface ImportedRow {
   options: ImportedOption[];
 }
 
+interface ReviewRow extends ImportedRow {
+  sourceRow: number;
+}
+
 interface PreviewIssue {
   row: number;
   field: string;
@@ -86,15 +90,16 @@ function blankRow(type: QuestionType, sortOrder: number): ImportedRow {
   };
 }
 
-function normalizeRow(row: ImportedRow, index: number): ImportedRow {
+function normalizeRow(row: ImportedRow, index: number, sourceRow: number): ReviewRow {
   const type = row.type;
-  const base: ImportedRow = {
+  const base: ReviewRow = {
     type,
     prompt: row.prompt ?? '',
     explanation: row.explanation ?? '',
     expectedAnswer: type === 'SHORT_ANSWER' ? row.expectedAnswer ?? '' : null,
     points: Number.isFinite(row.points) ? row.points : 1,
     sortOrder: index,
+    sourceRow,
     options: Array.isArray(row.options)
       ? row.options.map((option, optionIndex) => ({
           text: option?.text ?? '',
@@ -115,12 +120,12 @@ function normalizeRow(row: ImportedRow, index: number): ImportedRow {
   return base;
 }
 
-function rowIssues(issues: PreviewIssue[], row: number) {
-  return issues.filter((issue) => issue.row === row);
+function rowIssues(issues: PreviewIssue[], sourceRow: number) {
+  return issues.filter((issue) => issue.row === sourceRow);
 }
 
-function rowWarnings(warnings: PreviewWarning[], row: number) {
-  return warnings.filter((warning) => warning.row === row);
+function rowWarnings(warnings: PreviewWarning[], sourceRow: number) {
+  return warnings.filter((warning) => warning.row === sourceRow);
 }
 
 function downloadText(name: string, text: string) {
@@ -138,7 +143,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
   const [template, setTemplate] = useState('');
   const [templateLoading, setTemplateLoading] = useState(false);
   const [file, setFile] = useState<File | null>(null);
-  const [rows, setRows] = useState<ImportedRow[]>([]);
+  const [rows, setRows] = useState<ReviewRow[]>([]);
   const [warnings, setWarnings] = useState<PreviewWarning[]>([]);
   const [issues, setIssues] = useState<PreviewIssue[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -185,7 +190,11 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
 
   function updateRow(index: number, patch: Partial<ImportedRow>) {
     clearReviewState();
-    setRows((current) => current.map((row, rowIndex) => (rowIndex === index ? normalizeRow({ ...row, ...patch }, rowIndex) : row)));
+    setRows((current) =>
+      current.map((row, rowIndex) =>
+        rowIndex === index ? normalizeRow({ ...row, ...patch }, rowIndex, row.sourceRow) : row,
+      ),
+    );
   }
 
   function updateOption(rowIndex: number, optionIndex: number, patch: Partial<ImportedOption>) {
@@ -204,7 +213,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
           row.type === 'MCQ' && patch.isCorrect
             ? options.map((option, currentIndex) => ({ ...option, isCorrect: currentIndex === optionIndex }))
             : options;
-        return normalizeRow({ ...row, options: nextOptions }, index);
+        return normalizeRow({ ...row, options: nextOptions }, index, row.sourceRow);
       }),
     );
   }
@@ -220,6 +229,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
             options: [...row.options, { text: '', isCorrect: false, sortOrder: row.options.length }],
           },
           index,
+          row.sourceRow,
         );
       }),
     );
@@ -230,14 +240,22 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
     setRows((current) =>
       current.map((row, index) => {
         if (index !== rowIndex) return row;
-        return normalizeRow({ ...row, options: row.options.filter((_, currentIndex) => currentIndex !== optionIndex) }, index);
+        return normalizeRow(
+          { ...row, options: row.options.filter((_, currentIndex) => currentIndex !== optionIndex) },
+          index,
+          row.sourceRow,
+        );
       }),
     );
   }
 
   function removeRow(rowIndex: number) {
     clearReviewState();
-    setRows((current) => current.filter((_, index) => index !== rowIndex).map((row, index) => normalizeRow(row, index)));
+    setRows((current) =>
+      current
+        .filter((_, index) => index !== rowIndex)
+        .map((row, index) => normalizeRow(row, index, row.sourceRow)),
+    );
   }
 
   async function handlePreview() {
@@ -256,7 +274,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
         file,
         mimeType,
       );
-      setRows((result.questions ?? []).map((row, index) => normalizeRow(row, index)));
+      setRows((result.questions ?? []).map((row, index) => normalizeRow(row, index, index + 1)));
       setWarnings(result.warnings ?? []);
       setIssues(result.issues ?? []);
     } catch (err) {
@@ -275,21 +293,36 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
     setError('');
     try {
       const payload = {
-        questions: rows.map((row, index) => normalizeRow(row, index)),
+        questions: rows.map((row, index) => {
+          const { sourceRow: _sourceRow, ...question } = normalizeRow(row, index, row.sourceRow);
+          return question;
+        }),
       };
       await api.post(`/api/admin/exams/${examId}/questions/import/commit`, payload);
       onImported();
       onClose();
     } catch (err) {
       const apiError = err instanceof ApiError ? err : null;
-      const body = apiError?.body as { error?: { details?: Array<{ path?: Array<string | number>; message?: string }> } } | null;
+      const body = apiError?.body as { error?: { details?: Array<{ field?: string; message?: string }> } } | null;
       const details = body?.error?.details;
       if (Array.isArray(details)) {
         const nextIssues = details.map((detail) => {
-          const path = Array.isArray(detail.path) ? detail.path : [];
-          const row = typeof path[1] === 'number' ? path[1] : 0;
-          const field = path.slice(2).join('.') || 'question';
-          return { row, field, message: detail.message ?? 'بيانات غير صالحة' };
+          const fieldText = typeof detail.field === 'string' ? detail.field : '';
+          const match = /^questions\.(\d+)\.(.*)$/.exec(fieldText);
+          if (match) {
+            const questionIndex = Number(match[1]);
+            const sourceRow = rows[questionIndex]?.sourceRow ?? questionIndex + 1;
+            return {
+              row: sourceRow,
+              field: match[2] || 'question',
+              message: detail.message ?? 'بيانات غير صالحة',
+            };
+          }
+          return {
+            row: 0,
+            field: fieldText || 'question',
+            message: detail.message ?? 'بيانات غير صالحة',
+          };
         });
         if (nextIssues.length > 0) setIssues(nextIssues);
       }
@@ -348,14 +381,15 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
           {file && <p className="mt-2 text-xs text-muted">الملف المحدد: <span className="font-bold text-slate-700">{file.name}</span></p>}
         </div>
 
-        {(warnings.length > 0 || issues.length > 0) && (
-          <div className="space-y-2">
-            {warnings.some((warning) => warning.row === 0) && (
-              <Alert kind="warning">{warnings.filter((warning) => warning.row === 0).map((warning) => warning.message).join(' ')}</Alert>
-            )}
-            {issues.length > 0 && <Alert kind="error">يوجد {issues.length} مشكلة تمنع الحفظ حتى يتم إصلاحها.</Alert>}
-          </div>
-        )}
+        {(warnings.length > 0 || issues.length > 0) && (() => {
+          const rowSet = new Set(rows.map((row) => row.sourceRow));
+          const globalWarnings = warnings.filter((warning) => warning.row === 0 || !rowSet.has(warning.row));
+          return globalWarnings.length > 0 ? (
+            <Alert kind="warning">
+              {globalWarnings.map((warning, index) => <div key={index}>{warning.row > 0 ? `سؤال ${warning.row}: ` : ''}{warning.message}</div>)}
+            </Alert>
+          ) : null;
+        })()}
 
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -369,10 +403,10 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
             </div>
           ) : (
             rows.map((row, index) => {
-              const currentIssues = rowIssues(issues, index);
-              const currentWarnings = rowWarnings(warnings, index);
+              const currentIssues = rowIssues(issues, row.sourceRow);
+              const currentWarnings = rowWarnings(warnings, row.sourceRow);
               return (
-                <div key={`${index}-${row.type}`} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div key={`${row.sourceRow}-${index}-${row.type}`} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                   <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -393,7 +427,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
 
                   <div className="grid gap-4 md:grid-cols-2">
                     <Field label="نوع السؤال">
-                      <Select value={row.type} onChange={(event) => updateRow(index, normalizeRow({ ...blankRow(event.target.value as QuestionType, index), prompt: row.prompt, explanation: row.explanation, points: row.points }, index))}>
+                      <Select value={row.type} onChange={(event) => updateRow(index, normalizeRow({ ...blankRow(event.target.value as QuestionType, index), prompt: row.prompt, explanation: row.explanation, points: row.points }, index, row.sourceRow))}>
                         {Object.entries(typeLabels).map(([value, label]) => (
                           <option key={value} value={value}>{label}</option>
                         ))}
