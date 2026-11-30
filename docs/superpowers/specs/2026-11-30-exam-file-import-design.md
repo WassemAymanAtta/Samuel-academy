@@ -24,6 +24,7 @@ Teachers and admins currently enter every question by hand in `/admin/exams`. Th
 - A reusable question bank, cross-exam question reuse, or new schema tables.
 - New question types or changes to the grading algorithm.
 - Any Production inspection, deployment, migration, or secret access.
+- OCR for scanned PDFs or handwriting is excluded from the first Staging test. Production OCR support is deferred to the owner's final decision.
 
 ## Anti-goals
 
@@ -53,9 +54,9 @@ Teachers and admins currently enter every question by hand in `/admin/exams`. Th
   - `POST /api/admin/exams/:id/questions/import/preview` — validate and parse the file, return review rows and warnings, write nothing.
   - `POST /api/admin/exams/:id/questions/import/commit` — validate the reviewed rows and create all questions/options in one transaction.
 - **Upload handling:** reuse the existing raw-body + `X-File-Name` admin upload pattern, not a new multipart stack. Enforce `config.maxUploadBytes`, `%PDF-` magic for PDF, and ZIP/DOCX signature for DOCX. Store nothing unless the teacher commits questions.
-- **Packages:** add a PDF text extractor (`pdf-parse`) and a DOCX text extractor (`mammoth`) to the API package. Installing them requires owner approval. No AI service, API key, or account is needed.
+- **Packages:** add a PDF text extractor (`pdf-parse`) and a DOCX text extractor (`mammoth`) to the API package. Owner approval has been given; install only when implementation begins. No AI service, API key, or account is needed.
 - **Template syntax:** deterministic and visible in the UI. Lines starting `Q:` or `1.` begin a question; `[MCQ]`, `[TF]`, `[MS]`, `[SA]` may override the selected type. `A)`, `B)`, … are options; a trailing `*` marks a correct option. `A: answer1 | answer2` is used for Short Answer. `E:` is an optional explanation; `P:` is optional points (1–20).
-- **True/False syntax:** `A: True` / `A: False` is an answer selector, not an option line. It produces exactly two student-facing options in fixed order: `صح` (`sortOrder: 0`) and `خطأ` (`sortOrder: 1`). `True` marks `صح` correct; `False` marks `خطأ` correct. Accepted answer tokens are `True`/`true`, `ص`/`صحيح`/`صح`, `False`/`false`, `غ`/`غير صحيح`/`خطأ`. Explicit `A)`/`B)` option lines are not used for `TRUE_FALSE`; if present, the row gets a warning and the answer selector is required. Missing or unrecognized answer blocks commit.
+- **True/False syntax:** `A: True` / `A: False` is an answer selector, not an option line. It produces exactly two student-facing Arabic options in fixed order: `صح` (`sortOrder: 0`) and `خطأ` (`sortOrder: 1`), confirmed by the owner. `True` marks `صح` correct; `False` marks `خطأ` correct. Accepted answer tokens are `True`/`true`, `ص`/`صحيح`/`صح`, `False`/`false`, `غ`/`غير صحيح`/`خطأ`. Explicit `A)`/`B)` option lines are not used for `TRUE_FALSE`; if present, the row gets a warning and the answer selector is required. Missing or unrecognized answer blocks commit.
 - **Teacher template UI:** a type dropdown with a live syntax example and a downloadable `.txt` template that opens in Word. The type dropdown is the default for the file; per-question tags can override it.
 - **Review gate:** no question is created unless it passes the same validation as the current admin question form. Invalid rows are shown inline and block commit.
 - **Grading:** unchanged. Imported questions get `AnswerOption.isCorrect` or `Question.expectedAnswer`, and the existing `grading.ts` marks the attempt after submission.
