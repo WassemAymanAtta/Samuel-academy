@@ -26,6 +26,7 @@ type QuestionDraft = {
   explanation?: string;
   expectedAnswer?: string;
   trueFalseAnswer?: 'صح' | 'خطأ';
+  invalidPointsValue?: string;
   options: OptionDraft[];
 };
 
@@ -40,7 +41,7 @@ const QUESTION_START = /^(?:Q\s*:|(\d+)\s*[.)])\s*(.*)$/i;
 const OPTION_LINE = /^([A-Z])\s*[.)]\s*(.*)$/i;
 const ANSWER_LINE = /^A\s*:\s*(.*)$/i;
 const EXPLANATION_LINE = /^E\s*:\s*(.*)$/i;
-const POINTS_LINE = /^P\s*:\s*(\d+)\s*$/i;
+const POINTS_LINE = /^P\s*:\s*(.*)$/i;
 const TYPE_TAG = /^\[(MCQ|TF|MS|SA)\]\s*(.*)$/i;
 
 export function parseTrueFalseAnswer(value: string): 'صح' | 'خطأ' | null {
@@ -97,18 +98,26 @@ function finishDraft(
   if (draft.explanation !== undefined) candidate.explanation = draft.explanation;
   if (draft.type === 'SHORT_ANSWER') candidate.expectedAnswer = draft.expectedAnswer ?? '';
 
+  const seenIssues = new Set<string>();
+  const addIssue = (issue: ExamImportIssue): void => {
+    const key = `${issue.row}\u0000${issue.field}\u0000${issue.message}`;
+    if (seenIssues.has(key)) return;
+    seenIssues.add(key);
+    issues.push(issue);
+  };
+
   const result = questionImportRowSchema.safeParse(candidate);
   // Keep invalid rows in the preview so the teacher can repair them; Task 4 blocks the commit.
   questions.push(result.success ? result.data : (candidate as QuestionImportRow));
-  if (result.success) return;
-
-  const seenFields = new Set<string>();
-  for (const issue of result.error.issues) {
-    const converted = toIssue(draft.row, issue);
-    const key = `${converted.row}:${converted.field}`;
-    if (seenFields.has(key)) continue;
-    seenFields.add(key);
-    issues.push(converted);
+  if (!result.success) {
+    for (const issue of result.error.issues) addIssue(toIssue(draft.row, issue));
+  }
+  if (draft.invalidPointsValue !== undefined) {
+    addIssue({
+      row: draft.row,
+      field: 'points',
+      message: `قيمة النقاط "${draft.invalidPointsValue}" غير صالحة؛ استخدم عددًا صحيحًا من 1 إلى 20`,
+    });
   }
 }
 
@@ -181,7 +190,11 @@ export function parseExamImportText(text: string, defaultType: QuestionType): Ex
     }
 
     const points = POINTS_LINE.exec(line);
-    if (points) draft.points = Number(points[1]);
+    if (points) {
+      const value = points[1].trim();
+      if (/^\d+$/.test(value)) draft.points = Number(value);
+      else if (value) draft.invalidPointsValue = value;
+    }
   }
 
   if (draft) finishDraft(draft, preview.questions, preview.issues);

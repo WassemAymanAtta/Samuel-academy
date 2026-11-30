@@ -122,9 +122,12 @@ test('keeps a row with no correct option in the preview so it can be repaired', 
     { text: 'Alpha', isCorrect: false, sortOrder: 0 },
     { text: 'Beta', isCorrect: false, sortOrder: 1 },
   ]);
-  assert.equal(preview.issues.length, 1);
-  assert.equal(preview.issues[0].row, 1);
-  assert.equal(preview.issues[0].field, 'options');
+  assert.equal(preview.issues.length, 2);
+  assert.deepEqual(preview.issues.map((issue) => issue.message), [
+    'حدد إجابة صحيحة واحدة على الأقل',
+    'يجب تحديد إجابة صحيحة واحدة فقط',
+  ]);
+  assert.ok(preview.issues.every((issue) => issue.row === 1 && issue.field === 'options'));
 });
 
 test('keeps a row with out-of-range points in the preview and flags it', () => {
@@ -138,6 +141,34 @@ test('keeps a row with out-of-range points in the preview and flags it', () => {
   assert.equal(preview.issues.length, 1);
   assert.equal(preview.issues[0].row, 3);
   assert.equal(preview.issues[0].field, 'points');
+});
+
+test('flags negative, decimal and Arabic-Indic point values instead of defaulting', () => {
+  for (const value of ['-2', '2.5', '٢']) {
+    const preview = parseExamImportText(
+      ['1. [MCQ] Pick one.', 'A) Alpha*', 'B) Beta', `P: ${value}`].join('\n'),
+      'MCQ',
+    );
+
+    assert.equal(preview.questions.length, 1, `question should stay in preview for ${value}`);
+    assert.equal(preview.issues.length, 1, `expected one point issue for ${value}`);
+    assert.equal(preview.issues[0].row, 1);
+    assert.equal(preview.issues[0].field, 'points');
+    assert.match(preview.issues[0].message, new RegExp(value));
+  }
+});
+
+test('preserves distinct repair messages for one option with no correct answer', () => {
+  const preview = parseExamImportText(['1. [MCQ] Pick one.', 'A) Alpha'].join('\n'), 'MCQ');
+
+  assert.equal(preview.questions.length, 1);
+  assert.equal(preview.issues.length, 3);
+  assert.deepEqual(preview.issues.map((issue) => issue.message), [
+    'اختر خيارين على الأقل',
+    'حدد إجابة صحيحة واحدة على الأقل',
+    'يجب تحديد إجابة صحيحة واحدة فقط',
+  ]);
+  assert.ok(preview.issues.every((issue) => issue.row === 1 && issue.field === 'options'));
 });
 
 test('numbers Q: rows after the last explicit question number', () => {
