@@ -1,0 +1,246 @@
+import { z } from 'zod';
+import {
+  questionImportRowSchema,
+  questionTypes,
+  type QuestionImportRow,
+} from '../lib/questionValidation';
+
+export type QuestionType = z.infer<typeof questionTypes>;
+
+export type ExamImportIssue = { row: number; field: string; message: string };
+
+export type ExamImportPreview = {
+  questions: QuestionImportRow[];
+  warnings: Array<{ row: number; message: string }>;
+  issues: ExamImportIssue[];
+};
+
+type OptionDraft = { text: string; isCorrect: boolean };
+
+type QuestionDraft = {
+  row: number;
+  type: QuestionType;
+  prompt: string;
+  sortOrder: number;
+  points: number;
+  explanation?: string;
+  expectedAnswer?: string;
+  trueFalseAnswer?: 'صح' | 'خطأ';
+  options: OptionDraft[];
+};
+
+const TYPE_TAGS: Record<string, QuestionType> = {
+  MCQ: 'MCQ',
+  TF: 'TRUE_FALSE',
+  MS: 'MULTIPLE_SELECT',
+  SA: 'SHORT_ANSWER',
+};
+
+const QUESTION_START = /^(?:Q\s*:|(\d+)\s*[.)])\s*(.*)$/i;
+const OPTION_LINE = /^([A-Z])\s*[.)]\s*(.*)$/i;
+const ANSWER_LINE = /^A\s*:\s*(.*)$/i;
+const EXPLANATION_LINE = /^E\s*:\s*(.*)$/i;
+const POINTS_LINE = /^P\s*:\s*(\d+)\s*$/i;
+const TYPE_TAG = /^\[(MCQ|TF|MS|SA)\]\s*(.*)$/i;
+
+export function parseTrueFalseAnswer(value: string): 'صح' | 'خطأ' | null {
+  const normalized = value.trim().toLowerCase();
+  if (['true', 'yes', 'صح', 'صحيح', 'ص'].includes(normalized)) return 'صح';
+  if (['false', 'no', 'خطأ', 'خطا', 'كاذب'].includes(normalized)) return 'خطأ';
+  return null;
+}
+
+function startDraft(
+  remainder: string,
+  defaultType: QuestionType,
+  row: number,
+  sortOrder: number,
+): QuestionDraft {
+  const tag = TYPE_TAG.exec(remainder);
+  const type = tag ? TYPE_TAGS[tag[1].toUpperCase()] : defaultType;
+  return {
+    row,
+    type,
+    prompt: (tag ? tag[2] : remainder).trim(),
+    sortOrder,
+    points: 1,
+    options: [],
+  };
+}
+
+function toIssue(row: number, issue: z.ZodIssue): ExamImportIssue {
+  const field = issue.path.join('.') || 'question';
+  const message = field === 'points' ? 'النقاط يجب أن تكون بين 1 و 20' : issue.message;
+  return { row, field, message };
+}
+
+function finishDraft(
+  draft: QuestionDraft,
+  questions: QuestionImportRow[],
+  issues: ExamImportIssue[],
+): void {
+  const options: OptionDraft[] =
+    draft.type === 'TRUE_FALSE'
+      ? [
+          { text: 'صح', isCorrect: draft.trueFalseAnswer === 'صح' },
+          { text: 'خطأ', isCorrect: draft.trueFalseAnswer === 'خطأ' },
+        ]
+      : draft.options;
+
+  const candidate: Record<string, unknown> = {
+    type: draft.type,
+    prompt: draft.prompt,
+    points: draft.points,
+    sortOrder: draft.sortOrder,
+    options: options.map((option, index) => ({ ...option, sortOrder: index })),
+  };
+  if (draft.explanation !== undefined) candidate.explanation = draft.explanation;
+  if (draft.type === 'SHORT_ANSWER') candidate.expectedAnswer = draft.expectedAnswer ?? '';
+
+  const result = questionImportRowSchema.safeParse(candidate);
+  // Keep invalid rows in the preview so the teacher can repair them; Task 4 blocks the commit.
+  questions.push(result.success ? result.data : (candidate as QuestionImportRow));
+  if (result.success) return;
+
+  const seenFields = new Set<string>();
+  for (const issue of result.error.issues) {
+    const converted = toIssue(draft.row, issue);
+    const key = `${converted.row}:${converted.field}`;
+    if (seenFields.has(key)) continue;
+    seenFields.add(key);
+    issues.push(converted);
+  }
+}
+
+export function parseExamImportText(text: string, defaultType: QuestionType): ExamImportPreview {
+  const preview: ExamImportPreview = { questions: [], warnings: [], issues: [] };
+  let draft: QuestionDraft | null = null;
+  let lastRow = 0;
+  let startedRows = 0;
+
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#') || line.startsWith('//')) continue;
+
+    const questionStart = QUESTION_START.exec(line);
+    if (questionStart) {
+      if (draft) finishDraft(draft, preview.questions, preview.issues);
+      const row = questionStart[1] ? Number(questionStart[1]) : lastRow + 1;
+      lastRow = row;
+      draft = startDraft(questionStart[2], defaultType, row, startedRows);
+      startedRows += 1;
+      continue;
+    }
+
+    if (!draft) continue;
+
+    const option = OPTION_LINE.exec(line);
+    if (option) {
+      if (draft.type === 'TRUE_FALSE') {
+        preview.warnings.push({
+          row: draft.row,
+          message: `سؤال صح/خطأ: تم تجاهل الخيار ${option[1]})؛ الخياران: صح / خطأ تُنشأ تلقائيًا`,
+        });
+        continue;
+      }
+      const value = option[2].trim();
+      draft.options.push({
+        text: value.replace(/\*\s*$/, '').trim(),
+        isCorrect: value.endsWith('*'),
+      });
+      continue;
+    }
+
+    const answer = ANSWER_LINE.exec(line);
+    if (answer) {
+      const value = answer[1].trim();
+      if (draft.type === 'TRUE_FALSE') {
+        const parsed = parseTrueFalseAnswer(value);
+        if (parsed) draft.trueFalseAnswer = parsed;
+        else {
+          preview.warnings.push({
+            row: draft.row,
+            message: `قيمة الإجابة "${value}" غير مفهومة؛ استخدم A: True أو A: False`,
+          });
+        }
+      } else if (draft.type === 'SHORT_ANSWER') {
+        draft.expectedAnswer = value;
+      } else {
+        preview.warnings.push({
+          row: draft.row,
+          message: 'A: تُستخدم لإجابة صح/خطأ أو الإجابة النموذجية فقط؛ حدد الصحيح بعلامة *',
+        });
+      }
+      continue;
+    }
+
+    const explanation = EXPLANATION_LINE.exec(line);
+    if (explanation) {
+      draft.explanation = explanation[1].trim();
+      continue;
+    }
+
+    const points = POINTS_LINE.exec(line);
+    if (points) draft.points = Number(points[1]);
+  }
+
+  if (draft) finishDraft(draft, preview.questions, preview.issues);
+  if (preview.questions.length === 0 && preview.issues.length === 0) {
+    preview.warnings.push({
+      row: 0,
+      message: 'لم يتم العثور على سؤال؛ ابدأ السؤال بـ Q: أو رقم ثم نقطة مثل 1.',
+    });
+  }
+  return preview;
+}
+
+export function buildImportTemplate(type: QuestionType): string {
+  const header = [
+    '# قالب استيراد الأسئلة',
+    '# ابدأ كل سؤال برقم ونقطة (1.) أو Q:، وضع علامة * على الخيار الصحيح',
+    '# E: للتفسير، P: للنقاط من 1 إلى 20',
+  ];
+
+  switch (type) {
+    case 'TRUE_FALSE':
+      return [
+        ...header,
+        '# سؤال صح/خطأ: الخياران: صح / خطأ تُنشأ تلقائيًا؛ لا تكتب A) أو B)',
+        '# استخدم A: True أو A: False لتحديد الإجابة',
+        '1. [TF] هل القاهرة عاصمة مصر؟',
+        'A: True',
+        'E: القاهرة هي عاصمة مصر.',
+        'P: 1',
+      ].join('\n');
+    case 'MULTIPLE_SELECT':
+      return [
+        ...header,
+        '# اختيار متعدد: أكثر من خيار صحيح',
+        '1. [MS] اختر الأعداد الأولية.',
+        'A) 2*',
+        'B) 4',
+        'C) 5*',
+        'E: 2 و5 عددان أوليان.',
+        'P: 3',
+      ].join('\n');
+    case 'SHORT_ANSWER':
+      return [
+        ...header,
+        '# إجابة قصيرة: اكتب الإجابة النموذجية بعد A: وافصل البدائل بـ |',
+        '1. [SA] ما عاصمة مصر؟',
+        'A: القاهرة | Cairo',
+        'E: العاصمة هي القاهرة.',
+        'P: 2',
+      ].join('\n');
+    default:
+      return [
+        ...header,
+        '# اختيار واحد: إجابة صحيحة واحدة فقط',
+        '1. [MCQ] ما عاصمة مصر؟',
+        'A) القاهرة*',
+        'B) الإسكندرية',
+        'E: القاهرة هي العاصمة.',
+        'P: 2',
+      ].join('\n');
+  }
+}

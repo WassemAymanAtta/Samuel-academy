@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildImportTemplate,
+  parseExamImportText,
+  parseTrueFalseAnswer,
+} from '../src/services/examImport';
+
+test('parses an MCQ with correct option, explanation and points', () => {
+  const preview = parseExamImportText(
+    [
+      '1. [MCQ] What is the capital of Egypt?',
+      'A) Cairo*',
+      'B) Giza',
+      'E: Cairo is the capital.',
+      'P: 2',
+    ].join('\n'),
+    'MCQ',
+  );
+
+  assert.deepEqual(preview, {
+    questions: [
+      {
+        type: 'MCQ',
+        prompt: 'What is the capital of Egypt?',
+        explanation: 'Cairo is the capital.',
+        points: 2,
+        sortOrder: 0,
+        options: [
+          { text: 'Cairo', isCorrect: true, sortOrder: 0 },
+          { text: 'Giza', isCorrect: false, sortOrder: 1 },
+        ],
+      },
+    ],
+    warnings: [],
+    issues: [],
+  });
+});
+
+test('parses TRUE_FALSE answers and synthesizes the two Arabic options', () => {
+  const truePreview = parseExamImportText(['2. [TF] The sky is blue.', 'A: True'].join('\n'), 'MCQ');
+  assert.deepEqual(truePreview.questions, [
+    {
+      type: 'TRUE_FALSE',
+      prompt: 'The sky is blue.',
+      points: 1,
+      sortOrder: 0,
+      options: [
+        { text: 'صح', isCorrect: true, sortOrder: 0 },
+        { text: 'خطأ', isCorrect: false, sortOrder: 1 },
+      ],
+    },
+  ]);
+
+  const falsePreview = parseExamImportText(
+    ['2. [TF] The sky is blue.', 'A: False'].join('\n'),
+    'MCQ',
+  );
+  assert.deepEqual(falsePreview.questions[0].options, [
+    { text: 'صح', isCorrect: false, sortOrder: 0 },
+    { text: 'خطأ', isCorrect: true, sortOrder: 1 },
+  ]);
+});
+
+test('parses MULTIPLE_SELECT with two correct options', () => {
+  const preview = parseExamImportText(
+    [
+      '1. [MS] Select the prime numbers.',
+      'A) 2*',
+      'B) 4',
+      'C) 5*',
+    ].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.issues.length, 0);
+  assert.deepEqual(preview.questions[0].options, [
+    { text: '2', isCorrect: true, sortOrder: 0 },
+    { text: '4', isCorrect: false, sortOrder: 1 },
+    { text: '5', isCorrect: true, sortOrder: 2 },
+  ]);
+});
+
+test('parses SHORT_ANSWER expected answer with alternatives', () => {
+  const preview = parseExamImportText(
+    ['1. [SA] What is the capital of Egypt?', 'A: Cairo | القاهرة'].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.questions[0].type, 'SHORT_ANSWER');
+  assert.equal(preview.questions[0].expectedAnswer, 'Cairo | القاهرة');
+  assert.deepEqual(preview.questions[0].options, []);
+});
+
+test('uses the default type when no type tag is present', () => {
+  const preview = parseExamImportText(
+    ['1. What is the capital of Egypt?', 'A) Cairo*', 'B) Giza'].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.questions[0].type, 'MCQ');
+  assert.equal(preview.questions[0].options[0].isCorrect, true);
+});
+
+test('reports a warning when no question start is found', () => {
+  const preview = parseExamImportText(['A) Cairo*', 'B) Giza', 'E: note'].join('\n'), 'MCQ');
+
+  assert.deepEqual(preview.questions, []);
+  assert.equal(preview.warnings.length, 1);
+  assert.match(preview.warnings[0].message, /سؤال/);
+});
+
+test('keeps a row with no correct option in the preview so it can be repaired', () => {
+  const preview = parseExamImportText(
+    ['1. [MCQ] Pick one.', 'A) Alpha', 'B) Beta'].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.questions.length, 1);
+  assert.equal(preview.questions[0].prompt, 'Pick one.');
+  assert.deepEqual(preview.questions[0].options, [
+    { text: 'Alpha', isCorrect: false, sortOrder: 0 },
+    { text: 'Beta', isCorrect: false, sortOrder: 1 },
+  ]);
+  assert.equal(preview.issues.length, 1);
+  assert.equal(preview.issues[0].row, 1);
+  assert.equal(preview.issues[0].field, 'options');
+});
+
+test('keeps a row with out-of-range points in the preview and flags it', () => {
+  const preview = parseExamImportText(
+    ['3. [MCQ] Pick one.', 'A) Alpha*', 'B) Beta', 'P: 21'].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.questions.length, 1);
+  assert.equal(preview.questions[0].points, 21);
+  assert.equal(preview.issues.length, 1);
+  assert.equal(preview.issues[0].row, 3);
+  assert.equal(preview.issues[0].field, 'points');
+});
+
+test('numbers Q: rows after the last explicit question number', () => {
+  const preview = parseExamImportText(
+    [
+      '5. [MCQ] First question?',
+      'A) Alpha*',
+      'B) Beta',
+      'P: 21',
+      'Q: [MCQ] Second question?',
+      'A) Gamma*',
+      'B) Delta',
+      'P: 21',
+    ].join('\n'),
+    'MCQ',
+  );
+
+  assert.deepEqual(preview.issues.map((issue) => issue.row), [5, 6]);
+});
+
+test('warns on A: for choice questions without changing correctness', () => {
+  const preview = parseExamImportText(
+    ['1. [MCQ] Pick one.', 'A) Alpha*', 'B) Beta', 'A: Alpha'].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.warnings.length, 1);
+  assert.match(preview.warnings[0].message, /A:/);
+  assert.deepEqual(preview.questions[0].options, [
+    { text: 'Alpha', isCorrect: true, sortOrder: 0 },
+    { text: 'Beta', isCorrect: false, sortOrder: 1 },
+  ]);
+});
+
+test('warns on A)/B) lines for TRUE_FALSE and synthesizes options', () => {
+  const preview = parseExamImportText(
+    ['1. [TF] Is the sky blue?', 'A) yes*', 'B) no', 'A: False'].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.warnings.length, 2);
+  assert.deepEqual(preview.questions[0].options, [
+    { text: 'صح', isCorrect: false, sortOrder: 0 },
+    { text: 'خطأ', isCorrect: true, sortOrder: 1 },
+  ]);
+});
+
+test('builds a TRUE_FALSE template with the answer selector and Arabic option hint', () => {
+  const template = buildImportTemplate('TRUE_FALSE');
+
+  assert.match(template, /A: True/);
+  assert.match(template, /خياران: صح \/ خطأ/);
+  assert.match(template, /\[TF\]/);
+});
+
+test('recognizes English and Arabic true/false answers', () => {
+  assert.equal(parseTrueFalseAnswer('True'), 'صح');
+  assert.equal(parseTrueFalseAnswer('FALSE'), 'خطأ');
+  assert.equal(parseTrueFalseAnswer('صحيح'), 'صح');
+  assert.equal(parseTrueFalseAnswer('خطأ'), 'خطأ');
+  assert.equal(parseTrueFalseAnswer('maybe'), null);
+});
