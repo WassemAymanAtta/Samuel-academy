@@ -129,6 +129,11 @@ export const config = {
   cookieName: 'sa_token',
   deviceCookieName: 'sa_device',
   cookieMaxAge: 7 * 24 * 60 * 60 * 1000,
+  // The device proof is not a session credential: it only identifies the
+  // browser so an account can stay bound to it. Keep it much longer than the
+  // auth cookie and renew it on every request, otherwise a user is locked out
+  // of their own account after a week of inactivity.
+  deviceCookieMaxAge: 365 * 24 * 60 * 60 * 1000,
   uploadDir,
   maxUploadBytes,
   maxMediaBytes,

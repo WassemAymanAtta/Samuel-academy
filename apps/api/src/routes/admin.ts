@@ -248,6 +248,7 @@ adminRouter.get(
         role: true,
         status: true,
         createdAt: true,
+        sessionDeviceId: true,
         accessGrants: { include: { product: true }, orderBy: { grantedAt: 'desc' } },
         paymentRequests: { include: { product: true }, orderBy: { createdAt: 'desc' } },
         examAttempts: { include: { exam: true }, orderBy: { submittedAt: 'desc' }, take: 10 },
@@ -255,7 +256,30 @@ adminRouter.get(
       },
     });
     if (!student || student.role !== 'STUDENT') throw notFound('الطالب غير موجود');
-    res.json({ student });
+    const { sessionDeviceId, ...safeStudent } = student;
+    res.json({ student: { ...safeStudent, deviceBound: Boolean(sessionDeviceId) } });
+  }),
+);
+
+// Recovery path when a student loses their browser (new device, cleared
+// cookies, expired device cookie): an admin can release the binding without
+// changing the account status.
+adminRouter.post(
+  '/students/:id/unbind-device',
+  asyncHandler(async (req, res) => {
+    const student = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!student || student.role !== 'STUDENT') throw notFound('الطالب غير موجود');
+
+    const updated = await prisma.user.update({
+      where: { id: student.id },
+      data: { sessionVersion: { increment: 1 }, sessionDeviceId: null },
+      select: { id: true, name: true, email: true, status: true },
+    });
+    securityEvent('student_device_unbound', req, {
+      adminId: req.user!.id,
+      studentId: updated.id,
+    });
+    res.json({ student: updated, deviceBound: false });
   }),
 );
 
@@ -755,7 +779,18 @@ adminRouter.get(
       select: { id: true, name: true, email: true },
     });
     const courses = await prisma.course.findMany({
-      include: { subject: true, units: { include: { lessons: { where: { isPublished: true }, select: { id: true } } } } },
+      include: {
+        subject: true,
+        units: {
+          include: {
+            exams: { select: { id: true } },
+            lessons: {
+              where: { isPublished: true },
+              select: { id: true, exams: { select: { id: true } } },
+            },
+          },
+        },
+      },
       orderBy: { sortOrder: 'asc' },
     });
     const progress = await prisma.lessonProgress.findMany({
@@ -765,11 +800,43 @@ adminRouter.get(
       select: { userId: true, score: true, maxScore: true, examId: true },
     });
 
+    // An exam belongs to a course through its unit or through a lesson in that
+    // unit. Precompute the mapping once so each row only averages its own exams.
+    const examIdsByCourse = new Map(
+      courses.map((course) => {
+        const examIds = new Set<string>();
+        for (const unit of course.units) {
+          for (const exam of unit.exams) examIds.add(exam.id);
+          for (const lesson of unit.lessons) {
+            for (const exam of lesson.exams) examIds.add(exam.id);
+          }
+        }
+        return [course.id, examIds] as const;
+      }),
+    );
+    const progressByUser = new Map<string, typeof progress>();
+    for (const entry of progress) {
+      const list = progressByUser.get(entry.userId);
+      if (list) list.push(entry);
+      else progressByUser.set(entry.userId, [entry]);
+    }
+    const attemptsByUser = new Map<string, typeof attempts>();
+    for (const entry of attempts) {
+      const list = attemptsByUser.get(entry.userId);
+      if (list) list.push(entry);
+      else attemptsByUser.set(entry.userId, [entry]);
+    }
+
     const rows = students.flatMap((student) =>
       courses.map((course) => {
         const ids = course.units.flatMap((u) => u.lessons.map((l) => l.id));
-        const done = progress.filter((p) => p.userId === student.id && ids.includes(p.lessonId));
-        const courseAttempts = attempts.filter((a) => a.userId === student.id);
+        const done = (progressByUser.get(student.id) ?? []).filter(
+          (p) => ids.includes(p.lessonId),
+        );
+        const courseExamIds = examIdsByCourse.get(course.id)!;
+        const courseAttempts = (attemptsByUser.get(student.id) ?? []).filter((a) =>
+          courseExamIds.has(a.examId),
+        );
         const totalScore = courseAttempts.reduce((sum, a) => sum + (a.maxScore ? (a.score / a.maxScore) * 100 : 0), 0);
         return {
           studentId: student.id,

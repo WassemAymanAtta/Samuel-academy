@@ -286,6 +286,8 @@ async function main() {
     description: string;
     unitId: string;
     passingScore: number;
+    timeLimitMinutes?: number;
+    maxAttempts?: number;
     questions: Array<{
       type: 'MCQ' | 'TRUE_FALSE' | 'MULTIPLE_SELECT' | 'SHORT_ANSWER';
       prompt: string;
@@ -301,6 +303,8 @@ async function main() {
         title: input.title,
         description: input.description,
         passingScore: input.passingScore,
+        timeLimitMinutes: input.timeLimitMinutes ?? null,
+        maxAttempts: input.maxAttempts ?? null,
         isPublished: true,
         questions: {
           create: input.questions.map((q, qi) => ({
@@ -324,6 +328,8 @@ async function main() {
     description: 'اختبار قصير يقيس فهم المفاهيم الأساسية.',
     unitId: jsUnits[0].id,
     passingScore: 50,
+    timeLimitMinutes: 10,
+    maxAttempts: 3,
     questions: [
       {
         type: 'MCQ',
@@ -374,6 +380,8 @@ async function main() {
     description: 'أسئلة متنوعة في أساسيات بايثون.',
     unitId: pyUnits[0].id,
     passingScore: 60,
+    timeLimitMinutes: 15,
+    maxAttempts: 3,
     questions: [
       {
         type: 'MCQ',

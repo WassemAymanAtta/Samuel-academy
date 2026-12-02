@@ -290,6 +290,32 @@ describe('SA-11 durable exam attempt policy', { concurrency: false }, () => {
     assert.equal(response.status, 201);
   });
 
+  it('counts an abandoned session against maxAttempts and blocks a timer reset', async () => {
+    const f = await fixture({ maxAttempts: 1, timeLimitMinutes: 5 });
+    const first = await begin(f.token, f.exam.id);
+    assert.equal((await abandon(f.token, f.exam.id, first.sessionId)).status, 200);
+
+    const blocked = await start(f.token, f.exam.id);
+    assert.equal(blocked.status, 403);
+    assert.equal(await prisma.examAttemptSession.count({ where: { userId: f.student.id, examId: f.exam.id } }), 1);
+  });
+
+  it('counts an expired session against maxAttempts and blocks a restart', async () => {
+    const f = await fixture({ maxAttempts: 1, timeLimitMinutes: 1 });
+    const first = await begin(f.token, f.exam.id);
+    await prisma.examAttemptSession.update({
+      where: { id: first.sessionId },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+
+    const late = await submit(f.token, f.exam.id, first.sessionId, first.key, { [f.question.id]: f.right });
+    assert.equal(late.status, 403);
+
+    const blocked = await start(f.token, f.exam.id);
+    assert.equal(blocked.status, 403);
+    assert.equal(await prisma.examAttemptSession.count({ where: { userId: f.student.id, examId: f.exam.id } }), 1);
+  });
+
   it('enforces ownership of sessions and attempts for students', async () => {
     const f = await fixture();
     const other = await otherStudent(f);

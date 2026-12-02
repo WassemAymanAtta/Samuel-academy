@@ -33,6 +33,8 @@ export default function StudentDashboard() {
   if (isError) return <div className="text-sm text-rose-600">تعذّر تحميل لوحة الطالب.</div>;
   if (!data) return null;
 
+  const totalAvailableLessons = data.enrolled.reduce((sum, course) => sum + course.totalLessons, 0);
+
   return (
     <div className="animate-fade-up">
       <PageHeader
@@ -43,7 +45,7 @@ export default function StudentDashboard() {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="كورساتي" value={data.stats.courses} icon={<BookOpen className="h-5 w-5" />} note="كورسات تملك صلاحية الوصول إليها" />
-        <StatCard label="دروس مكتملة" value={data.stats.completedLessons} icon={<CheckCircle2 className="h-5 w-5" />} note="من إجمالي الدروس المتاحة" />
+        <StatCard label="دروس مكتملة" value={data.stats.completedLessons} icon={<CheckCircle2 className="h-5 w-5" />} note={`من إجمالي ${totalAvailableLessons} درس متاح`} />
         <StatCard label="متوسط التقدّم" value={`${data.stats.averageProgress}%`} icon={<TrendingUp className="h-5 w-5" />} note="عبر جميع كورساتك" />
         <StatCard label="اختبارات أجريتها" value={data.stats.examsTaken} icon={<Award className="h-5 w-5" />} note="مع تصحيح فوري" />
       </div>

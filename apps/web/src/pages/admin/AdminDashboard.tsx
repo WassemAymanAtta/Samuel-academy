@@ -20,6 +20,12 @@ const sections = [
   { to: '/admin/progress', label: 'تقدم الطلاب', icon: GraduationCap, note: 'نسب الإكمال والدرجات' },
 ];
 
+function countLabel(count: number, one: string, two: string, many: string) {
+  if (count === 1) return one;
+  if (count === 2) return two;
+  return `${count} ${many}`;
+}
+
 export default function AdminDashboard() {
   const { data, isLoading, error } = useQuery({ queryKey: queryKeys.adminOverview, queryFn: () => api.get<Overview>('/api/admin/overview') });
   if (isLoading) return <Spinner />;
@@ -32,7 +38,12 @@ export default function AdminDashboard() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="الطلاب" value={data.stats.students} icon={<Users className="h-5 w-5" />} note={`${data.stats.pendingStudents} بانتظار الموافقة`} />
         <StatCard label="طلبات معلّقة" value={data.stats.pendingPayments} icon={<CreditCard className="h-5 w-5" />} note="بانتظار المراجعة" />
-        <StatCard label="المحتوى التعليمي" value={data.stats.lessons} icon={<BookOpen className="h-5 w-5" />} note={`${data.stats.subjects} مواد · ${data.stats.courses} كورسات · ${data.stats.exams} اختبارات`} />
+        <StatCard
+          label="المحتوى التعليمي"
+          value={data.stats.lessons}
+          icon={<BookOpen className="h-5 w-5" />}
+          note={`${countLabel(data.stats.subjects, 'مادة واحدة', 'مادتان', 'مواد')} · ${countLabel(data.stats.courses, 'كورس واحد', 'كورسان', 'كورسات')} · ${countLabel(data.stats.exams, 'اختبار واحد', 'اختباران', 'اختبارات')}`}
+        />
         <StatCard label="إجمالي المعتمد" value={formatMoney(data.stats.approvedRevenueCents)} icon={<Wallet className="h-5 w-5" />} note="قيمة الطلبات المعتمدة (تجريبي)" />
       </div>
 

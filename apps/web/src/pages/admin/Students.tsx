@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Search, Users } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Search, Unlink, Users } from 'lucide-react';
 import { api, queryKeys } from '../../lib/api';
 import { Badge, Card, EmptyState, Modal, PageHeader, Spinner, TextInput, formatDate, formatMoney } from '../../components/ui';
 
@@ -17,7 +17,7 @@ function statusTone(status: StudentRow['status']) {
 }
 interface StudentDetail {
   student: {
-    id: string; name: string; email: string; phone: string | null;
+    id: string; name: string; email: string; phone: string | null; deviceBound: boolean;
     accessGrants: Array<{ id: string; expiresAt: string | null; product: { name: string } }>;
     paymentRequests: Array<{ id: string; status: string; amountCents: number; reference: string; createdAt: string; product: { name: string } }>;
     examAttempts: Array<{ id: string; score: number; maxScore: number; passed: boolean; exam: { title: string } }>;
@@ -28,11 +28,22 @@ interface StudentDetail {
 export default function Students() {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const list = useQuery({ queryKey: queryKeys.adminStudents, queryFn: () => api.get<{ students: StudentRow[] }>('/api/admin/students') });
   const detail = useQuery({
     queryKey: ['admin-student', selectedId],
     queryFn: () => api.get<StudentDetail>(`/api/admin/students/${selectedId}`),
     enabled: !!selectedId,
+  });
+  const unbind = useMutation({
+    mutationFn: (studentId: string) => api.post(`/api/admin/students/${studentId}/unbind-device`),
+    onSuccess: (_data, studentId) => {
+      setNotice('تم فك ربط الجهاز. يمكن للطالب الآن تسجيل الدخول من أي جهاز.');
+      queryClient.invalidateQueries({ queryKey: ['admin-student', studentId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.adminStudents });
+    },
+    onError: (error) => setNotice(error instanceof Error ? error.message : 'تعذّر فك ربط الجهاز'),
   });
 
   const students = (list.data?.students ?? []).filter((s) =>
@@ -63,7 +74,7 @@ export default function Students() {
                     <td className="p-4"><Badge tone="slate">{student._count.paymentRequests}</Badge></td>
                     <td className="p-4"><Badge tone="slate">{student._count.examAttempts}</Badge></td>
                     <td className="p-4"><Badge tone="navy">{student._count.lessonProgress}</Badge></td>
-                    <td className="p-4"><button onClick={() => setSelectedId(student.id)} className="text-xs font-extrabold text-teal-dark hover:underline">التفاصيل</button></td>
+                    <td className="p-4"><button onClick={() => { setSelectedId(student.id); setNotice(null); }} className="text-xs font-extrabold text-teal-dark hover:underline">التفاصيل</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -72,7 +83,7 @@ export default function Students() {
         </Card>
       )}
 
-      <Modal open={!!selectedId} onClose={() => setSelectedId(null)} title="ملف الطالب" wide>
+      <Modal open={!!selectedId} onClose={() => { setSelectedId(null); setNotice(null); }} title="ملف الطالب" wide>
         {detail.isLoading && <Spinner />}
         {detail.data && (
           <div className="space-y-6">
@@ -80,6 +91,35 @@ export default function Students() {
               <p className="text-lg font-extrabold text-navy">{detail.data.student.name}</p>
               <p className="code-ltr text-xs text-muted">{detail.data.student.email} · {detail.data.student.phone ?? '—'}</p>
             </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
+              <div>
+                <h3 className="text-sm font-extrabold text-navy">ربط الجهاز</h3>
+                <p className="mt-1 text-xs text-muted">
+                  {detail.data.student.deviceBound
+                    ? 'الحساب مرتبط بجهاز واحد. إذا فقد الطالب جهازه أو حذف الكوكيز فلن يستطيع الدخول حتى تفك الربط.'
+                    : 'الحساب غير مرتبط بجهاز حالياً؛ أول تسجيل دخول سيثبّته على جهاز الطالب.'}
+                </p>
+              </div>
+              {detail.data.student.deviceBound && (
+                <button
+                  type="button"
+                  disabled={unbind.isPending || !selectedId}
+                  onClick={() => {
+                    if (!selectedId) return;
+                    if (confirm('فك ربط الجهاز سيسجّل خروج الطالب من جهازه الحالي. هل تريد المتابعة؟')) {
+                      setNotice(null);
+                      unbind.mutate(selectedId);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-extrabold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                >
+                  <Unlink className="h-4 w-4" />
+                  {unbind.isPending ? 'جارٍ فك الربط...' : 'فك ربط الجهاز'}
+                </button>
+              )}
+            </div>
+            {notice && <p className="rounded-xl bg-canvas px-4 py-3 text-xs font-bold text-navy">{notice}</p>}
             <div>
               <h3 className="mb-2 text-sm font-extrabold text-navy">الصلاحيات</h3>
               <div className="space-y-2">

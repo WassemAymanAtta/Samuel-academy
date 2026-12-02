@@ -54,17 +54,25 @@ export function createApp() {
 
   // Server-issued signed device proof. The raw header is no longer accepted as
   // proof: only this httpOnly cookie can bind a browser to a session.
+  const deviceCookieOptions = {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: config.isProduction,
+    maxAge: config.deviceCookieMaxAge,
+    path: '/',
+  };
   app.use((req, res, next) => {
     if (!deviceIdFrom(req)) {
       const value = deviceCookieValue(randomUUID());
       req.cookies[config.deviceCookieName] = value;
-      res.cookie(config.deviceCookieName, value, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: config.isProduction,
-        maxAge: config.cookieMaxAge,
-        path: '/',
-      });
+      res.cookie(config.deviceCookieName, value, deviceCookieOptions);
+    } else {
+      // Sliding expiry: an active browser keeps its device identity instead of
+      // losing it (and locking the account) after the fixed cookie lifetime.
+      const signed = req.cookies[config.deviceCookieName];
+      if (typeof signed === 'string') {
+        res.cookie(config.deviceCookieName, signed, deviceCookieOptions);
+      }
     }
     next();
   });

@@ -138,7 +138,8 @@ authRouter.post(
     if (updated.count !== 1) throw unauthorized('الجلسة انتهت بالفعل، يرجى تسجيل الدخول مرة أخرى');
     securityEvent('logout', req, { userId: req.user!.id });
     res.clearCookie(config.cookieName, { path: '/' });
-    res.clearCookie(config.deviceCookieName, { path: '/' });
+    // Keep the signed device cookie: it is not an auth credential, and clearing
+    // it here locks a different account that was bound to this same browser.
     res.json({ ok: true });
   }),
 );

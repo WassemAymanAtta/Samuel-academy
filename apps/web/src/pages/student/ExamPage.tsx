@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ClipboardList, Lock } from 'lucide-react';
@@ -28,6 +28,7 @@ interface SessionData {
 interface StartResult {
   session: SessionData;
   exam: { maxAttempts: number | null; timeLimitMinutes: number | null };
+  serverNow: string;
   attempt?: { id: string; submittedAt: string };
 }
 interface Result {
@@ -39,6 +40,7 @@ interface Result {
 }
 
 const typeLabels = { MCQ: 'اختيار من متعدد', TRUE_FALSE: 'صح / خطأ', MULTIPLE_SELECT: 'اختيار متعدد', SHORT_ANSWER: 'إجابة قصيرة' };
+const AUTO_SUBMIT_LEAD_MS = 3000;
 
 export default function ExamPage() {
   const { id } = useParams();
@@ -50,6 +52,11 @@ export default function ExamPage() {
   const [error, setError] = useState('');
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  // Server clock offset keeps the countdown honest even when the browser clock
+  // is ahead/behind. A small lead lets the auto-submit reach the server before
+  // the session actually expires.
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const autoSubmittedRef = useRef(false);
 
   const { data, isLoading, error: loadError } = useQuery({
     queryKey: queryKeys.exam(id!),
@@ -70,11 +77,13 @@ export default function ExamPage() {
         'Idempotency-Key': key,
       }).then((response) => ({ ...response, key }));
     },
-    onSuccess: ({ session: next, key, attempt }) => {
+    onSuccess: ({ session: next, key, attempt, serverNow }) => {
       setAnswers({});
       setResult(null);
       setError('');
       setNowMs(Date.now());
+      setClockOffsetMs(new Date(serverNow).getTime() - Date.now());
+      autoSubmittedRef.current = false;
       queryClient.invalidateQueries({ queryKey: queryKeys.exam(id!) });
 
       if (next.status === 'active') {
@@ -107,12 +116,13 @@ export default function ExamPage() {
   const abandon = useMutation({
     mutationFn: () => api.post(`/api/exams/${id}/attempts/session/abandon`, { sessionId: session!.id }),
     onSuccess: () => {
+      autoSubmittedRef.current = false;
       setSession(null);
       setIdempotencyKey(null);
       setAnswers({});
       setResult(null);
       setError('');
-      setSessionNotice(null);
+      setSessionNotice('تم إلغاء الجلسة. لا يمكن استئنافها، وتُحتسب ضمن محاولاتك إذا كان حد المحاولات مفعّلًا.');
       queryClient.invalidateQueries({ queryKey: queryKeys.exam(id!) });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر إلغاء الجلسة'),
@@ -136,6 +146,14 @@ export default function ExamPage() {
     onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر إرسال الإجابات'),
   });
 
+  useEffect(() => {
+    if (!session?.expiresAt || result || autoSubmittedRef.current || submit.isPending) return;
+    const deadline = new Date(session.expiresAt).getTime();
+    if (deadline - (nowMs + clockOffsetMs) > AUTO_SUBMIT_LEAD_MS) return;
+    autoSubmittedRef.current = true;
+    submit.mutate();
+  }, [session?.expiresAt, nowMs, clockOffsetMs, result, submit]);
+
   if (isLoading) return <Spinner />;
 
   if (loadError instanceof ApiError && loadError.code === 'CONTENT_LOCKED') {
@@ -154,9 +172,15 @@ export default function ExamPage() {
 
   const answeredCount = Object.values(answers).filter((v) => (Array.isArray(v) ? v.length > 0 : !!v)).length;
   const secondsLeft = session?.expiresAt
-    ? Math.max(0, Math.ceil((new Date(session.expiresAt).getTime() - nowMs) / 1000))
+    ? Math.max(0, Math.ceil((new Date(session.expiresAt).getTime() - (nowMs + clockOffsetMs)) / 1000))
     : null;
   const expired = secondsLeft === 0;
+
+  function requestAbandon() {
+    if (window.confirm('سيتم إلغاء جلسة الاختبار وفقدان جميع الإجابات الحالية. هل أنت متأكد؟')) {
+      abandon.mutate();
+    }
+  }
 
   function setSingle(questionId: string, value: string) {
     setAnswers((prev) => ({ ...prev, [questionId]: value }));
@@ -264,14 +288,16 @@ export default function ExamPage() {
       {session && !expired && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal/30 bg-teal-light/40 p-4 text-sm">
           <span className="font-bold text-teal-dark">الوقت المتبقي: {secondsLeft === null ? 'غير محدد' : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`}</span>
-          <Button size="sm" variant="ghost" loading={abandon.isPending} onClick={() => abandon.mutate()}>إلغاء الجلسة</Button>
+          <Button size="sm" variant="ghost" loading={abandon.isPending} onClick={requestAbandon}>إلغاء الجلسة</Button>
         </div>
       )}
 
       {session && expired && (
         <div className="mb-5 rounded-xl border border-rose/30 bg-rose-50 p-4 text-sm font-bold text-rose-700">
-          انتهى وقت هذه الجلسة. لم تُسجّل أي محاولة؛ ابدأ جلسة جديدة إن كان مسموحاً لك.
-          <div className="mt-3"><Button size="sm" variant="outline" loading={abandon.isPending} onClick={() => abandon.mutate()}>إلغاء الجلسة المنتهية</Button></div>
+          {submit.isPending
+            ? 'انتهى وقت الجلسة، ويجري إرسال إجاباتك تلقائيًا الآن…'
+            : 'انتهى وقت هذه الجلسة. تُرسل الإجابات تلقائيًا قبل انتهاء الوقت؛ إذا لم تظهر النتيجة فلا يمكن استئناف هذه الجلسة.'}
+          <div className="mt-3"><Button size="sm" variant="outline" loading={abandon.isPending} onClick={requestAbandon}>إلغاء الجلسة المنتهية</Button></div>
         </div>
       )}
 

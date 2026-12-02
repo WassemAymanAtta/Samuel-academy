@@ -57,30 +57,32 @@ export function sessionState(session: SessionRow, now: Date): SessionState {
   return 'active';
 }
 
-async function countUsed(tx: Tx, userId: string, examId: string, now: Date, excludeSessionId?: string) {
+async function countUsed(tx: Tx, userId: string, examId: string, excludeSessionId?: string) {
+  // Every started session consumes a slot, even when it was abandoned or its
+  // timer expired. Otherwise a student can reset the timer (or bypass
+  // maxAttempts) by abandoning and starting again. Submitted sessions are
+  // already represented by their ExamAttempt row, so only unsubmitted
+  // sessions are added here.
   const submitted = await tx.examAttempt.count({ where: { userId, examId } });
-  const active = await tx.examAttemptSession.count({
+  const unsubmitted = await tx.examAttemptSession.count({
     where: {
       userId,
       examId,
       ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
       submittedAt: null,
-      abandonedAt: null,
-      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
     },
   });
-  return submitted + active;
+  return submitted + unsubmitted;
 }
 
 async function assertCapacity(
   tx: Tx,
   exam: Pick<AttemptExam, 'id' | 'maxAttempts'>,
   userId: string,
-  now: Date,
   excludeSessionId?: string,
 ) {
   if (exam.maxAttempts === null) return;
-  const used = await countUsed(tx, userId, exam.id, now, excludeSessionId);
+  const used = await countUsed(tx, userId, exam.id, excludeSessionId);
   if (used >= exam.maxAttempts) {
     throw forbidden('لقد استنفدت عدد المحاولات المسموح لهذا الاختبار');
   }
@@ -107,7 +109,7 @@ export async function startAttemptSession(input: {
     });
     if (existing) return { session: existing as SessionRow, created: false, now };
 
-    await assertCapacity(tx, exam, userId, now);
+    await assertCapacity(tx, exam, userId);
 
     const open = await tx.examAttemptSession.findFirst({
       where: { userId, examId: exam.id, submittedAt: null, abandonedAt: null },
@@ -193,7 +195,7 @@ export async function submitAttemptSession(input: {
     }
 
     // The session being submitted already owns one slot; exclude it from the count.
-    await assertCapacity(tx, exam, userId, now, session.id);
+    await assertCapacity(tx, exam, userId, session.id);
 
     const { feedback, score, maxScore, percent } = gradeAttempt(exam.questions, answers);
     const storedFeedback = feedback.map((item) => ({ questionId: item.questionId }));

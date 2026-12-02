@@ -120,6 +120,7 @@ examRouter.post(
         idempotencyKey: session.idempotencyKey,
       },
       exam: { maxAttempts: exam.maxAttempts, timeLimitMinutes: exam.timeLimitMinutes },
+      serverNow: now,
       ...(receipt ? { attempt: receipt } : {}),
     });
   }),
