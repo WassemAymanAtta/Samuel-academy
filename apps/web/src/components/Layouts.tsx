@@ -41,6 +41,7 @@ const adminNav = [
   { to: '/admin/products', label: 'الباقات والأسعار', short: 'الباقات', icon: Package },
   { to: '/admin/payments', label: 'طلبات الدفع', short: 'الدفع', icon: CreditCard },
   { to: '/admin/progress', label: 'تقدم الطلاب', short: 'التقدم', icon: TrendingUp },
+  { to: '/admin/profile', label: 'الملف الشخصي', short: 'ملفي', icon: User },
 ];
 
 function NavItems({ items, onNavigate }: { items: typeof studentNav; onNavigate?: () => void }) {

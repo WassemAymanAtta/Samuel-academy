@@ -65,6 +65,7 @@ export default function App() {
           <Route path="products" element={<Products />} />
           <Route path="payments" element={<Payments />} />
           <Route path="progress" element={<Progress />} />
+          <Route path="profile" element={<StudentProfile />} />
         </Route>
 
         <Route path="*" element={<NotFound />} />
