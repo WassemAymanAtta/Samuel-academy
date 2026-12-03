@@ -17,6 +17,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<AuthUser>;
   register: (input: { name: string; email: string; password: string; phone?: string }) => Promise<void>;
   logout: () => Promise<void>;
+  changePassword: (input: { currentPassword: string; newPassword: string; confirmPassword: string }) => Promise<AuthUser>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -79,6 +80,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         queryClient.clear();
         setAuthToken(null);
         setUser(null);
+      },
+      changePassword: async (input: { currentPassword: string; newPassword: string; confirmPassword: string }) => {
+        const data = await api.post<{ ok: boolean; user: AuthUser; token?: string }>('/api/auth/change-password', input);
+        if (data.token) setAuthToken(data.token);
+        setUser(data.user);
+        return data.user;
       },
     }),
     [user, loading, queryClient],

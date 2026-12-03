@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { asyncHandler, forbidden, unauthorized } from '../lib/errors';
+import { asyncHandler, badRequest, forbidden, unauthorized } from '../lib/errors';
 import { accountStatusError, deviceIdFrom, setAuthCookie, signToken, requireAuth } from '../lib/auth';
 import { prisma } from '../lib/prisma';
 import { config } from '../lib/config';
@@ -35,6 +35,24 @@ const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(1),
 });
+
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'كلمة المرور الحالية مطلوبة').max(100),
+    newPassword: z.string().min(12, 'كلمة المرور يجب أن تكون 12 حرفاً على الأقل').max(100),
+    confirmPassword: z.string().min(1, 'تأكيد كلمة المرور مطلوب').max(100),
+  })
+  .superRefine((data, ctx) => {
+    if (data.newPassword !== data.confirmPassword) {
+      ctx.addIssue({ code: 'custom', path: ['confirmPassword'], message: 'كلمة المرور وتؤكدها غير متطابقتين' });
+    }
+    if (/(.)\1{3,}/.test(data.newPassword)) {
+      ctx.addIssue({ code: 'custom', path: ['newPassword'], message: 'كلمة المرور تحتوي على تكرار غير آمن' });
+    }
+    if (/^(password|admin|1234|abcd|qwerty|student)/i.test(data.newPassword)) {
+      ctx.addIssue({ code: 'custom', path: ['newPassword'], message: 'كلمة المرور متوقعة وضعيفة' });
+    }
+  });
 
 function hashEmail(email: string) {
   return createHash('sha256').update(email.toLowerCase()).digest('hex').slice(0, 16);
@@ -141,6 +159,32 @@ authRouter.post(
     // Keep the signed device cookie: it is not an auth credential, and clearing
     // it here locks a different account that was bound to this same browser.
     res.json({ ok: true });
+  }),
+);
+
+authRouter.post(
+  '/change-password',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const data = changePasswordSchema.parse(req.body);
+    const user = req.user!;
+
+    if (!(await bcrypt.compare(data.currentPassword, user.passwordHash))) {
+      securityEvent('password_change_failed', req, { userId: user.id, reason: 'invalid_current_password', ipHash: ipHash(req) });
+      throw badRequest('كلمة المرور الحالية غير صحيحة');
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: await bcrypt.hash(data.newPassword, 12),
+        sessionVersion: { increment: 1 },
+      },
+    });
+    const token = signToken(updated, updated.sessionVersion, updated.sessionDeviceId);
+    securityEvent('password_changed', req, { userId: updated.id, ipHash: ipHash(req) });
+    setAuthCookie(res, token);
+    res.json({ ok: true, user: publicUser(updated), token });
   }),
 );
 

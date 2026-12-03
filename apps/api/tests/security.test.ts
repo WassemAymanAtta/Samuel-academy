@@ -633,4 +633,51 @@ describe('Security regressions', { concurrency: false }, () => {
     assert.equal((await request(app).get('/api/auth/me').set(authHeaders(token))).status, 401);
     assert.ok(await login(user.email, 'Reactivate@12345'));
   });
+
+  it('changes the password, rotates the session, and invalidates the old token', async () => {
+    const f = await fixtures();
+    const token = await login(f.student.email, 'Student@12345');
+    const response = await request(app)
+      .post('/api/auth/change-password')
+      .set(authHeaders(token))
+      .send({ currentPassword: 'Student@12345', newPassword: 'NewStrongPass123!', confirmPassword: 'NewStrongPass123!' });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.ok, true);
+    assert.equal(response.body.user.email, f.student.email);
+
+    const newToken = response.body.token as string;
+    assert.equal((await request(app).get('/api/auth/me').set(authHeaders(newToken))).status, 200);
+    assert.equal((await request(app).get('/api/auth/me').set(authHeaders(token))).status, 401);
+  });
+
+  it('rejects a password change when the current password is wrong', async () => {
+    const f = await fixtures();
+    const agent = request.agent(app);
+    const loginResponse = await agent.post('/api/auth/login').send({ email: f.student.email, password: 'Student@12345' });
+    assert.equal(loginResponse.status, 200);
+    const token = loginResponse.body.token as string;
+    const response = await agent
+      .post('/api/auth/change-password')
+      .set(authHeaders(token))
+      .send({ currentPassword: 'Wrong@12345', newPassword: 'NewStrongPass123!', confirmPassword: 'NewStrongPass123!' });
+    assert.equal(response.status, 400);
+    const reLogin = await agent.post('/api/auth/login').send({ email: f.student.email, password: 'Student@12345' });
+    assert.equal(reLogin.status, 200);
+  });
+
+  it('validates password change confirmation and policy', async () => {
+    const f = await fixtures();
+    const token = await login(f.student.email, 'Student@12345');
+    const mismatch = await request(app)
+      .post('/api/auth/change-password')
+      .set(authHeaders(token))
+      .send({ currentPassword: 'Student@12345', newPassword: 'NewStrongPass123!', confirmPassword: 'Different@12345' });
+    assert.equal(mismatch.status, 400);
+
+    const weak = await request(app)
+      .post('/api/auth/change-password')
+      .set(authHeaders(token))
+      .send({ currentPassword: 'Student@12345', newPassword: 'student', confirmPassword: 'student' });
+    assert.equal(weak.status, 400);
+  });
 });

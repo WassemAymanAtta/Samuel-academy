@@ -13,6 +13,7 @@ import {
   Package,
   Settings2,
   TrendingUp,
+  User,
   UserCheck,
   Users,
   Wallet,
@@ -28,6 +29,7 @@ const studentNav = [
   { to: '/app/catalog', label: 'المواد والكورسات', short: 'الكورسات', icon: Library },
   { to: '/app/purchases', label: 'مشترياتي والدفع', short: 'الدفع', icon: Wallet },
   { to: '/app/results', label: 'درجاتي', short: 'درجاتي', icon: ClipboardList },
+  { to: '/app/profile', label: 'الملف الشخصي', short: 'ملفي', icon: User },
 ];
 
 const adminNav = [
@@ -119,9 +121,14 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
             <p className="text-xs font-bold text-navy">{user?.name}</p>
             <p className="code-ltr text-[10px] text-muted">{user?.email}</p>
           </div>
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-navy text-sm font-extrabold text-white">
+          <Link
+            to="/app/profile"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-navy text-sm font-extrabold text-white transition hover:bg-navy-light"
+            title="الملف الشخصي"
+            aria-label="الملف الشخصي"
+          >
             {user?.name.charAt(0)}
-          </div>
+          </Link>
           <Button variant="ghost" size="sm" onClick={handleLogout} title="تسجيل الخروج">
             <LogOut className="h-4 w-4" />
             <span className="hidden sm:inline">خروج</span>

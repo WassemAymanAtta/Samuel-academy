@@ -13,6 +13,7 @@ import LessonPage from './pages/student/LessonPage';
 import ExamPage from './pages/student/ExamPage';
 import Results from './pages/student/Results';
 import Purchases from './pages/student/Purchases';
+import StudentProfile from './pages/student/Profile';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import Students from './pages/admin/Students';
 import PendingStudents from './pages/admin/PendingStudents';
@@ -52,6 +53,7 @@ export default function App() {
           <Route path="results" element={<Results />} />
           <Route path="results/:attemptId" element={<Results />} />
           <Route path="purchases" element={<Purchases />} />
+          <Route path="profile" element={<StudentProfile />} />
         </Route>
 
         <Route path="/admin" element={<Protected role="ADMIN"><AdminLayout /></Protected>}>
