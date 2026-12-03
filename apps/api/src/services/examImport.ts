@@ -121,6 +121,42 @@ export function parseTrueFalseAnswer(value: string): 'صح' | 'خطأ' | null {
   return null;
 }
 
+const ARABIC_LETTER_RANGE = /[\u0621-\u064A]/;
+
+/**
+ * OCR often damages the option marker itself: "ب) القلب" comes out as "=( القلب"
+ * or "اب) الأمبير". When such a line still reads as a short option phrase, keep
+ * it as the next option instead of throwing the option away (which used to shift
+ * the answer key onto the wrong choice).
+ */
+function implicitOption(line: string, draft: QuestionDraft): OptionDraft | null {
+  if (draft.type !== 'MCQ' && draft.type !== 'MULTIPLE_SELECT') return null;
+  if (draft.options.length === 0 || draft.options.length >= 8) return null;
+
+  let value = line.replace(/^[^A-Za-z\u0621-\u064A]+/, '').trim();
+  if (!value) return null;
+
+  // "اب) الأمبير": a stray letter before the real marker.
+  const doubled = /^([A-Za-z\u0621-\u064A])\s*([A-Za-z\u0621-\u064A])\s*[.)\u066B]\s*(.+)$/.exec(value);
+  if (doubled && optionPosition(doubled[2]) !== null) value = doubled[3].trim();
+  const marked = /^([A-Za-z\u0621-\u064A])\s*[.)\u066B]\s*(.+)$/.exec(value);
+  const label = marked ? marked[1] : null;
+  if (marked) value = marked[2].trim();
+
+  if (value.length < 2 || value.length > 60) return null;
+  // Latin-only lines must carry a marker; otherwise they are page noise ("[REET").
+  if (!ARABIC_LETTER_RANGE.test(value) && !marked) return null;
+  // Page furniture and leftovers ("الصفحة 1 من 2") are not options.
+  if (/\d/.test(value) && !marked) return null;
+  if (/[?؟:،]/.test(value) || value.endsWith('.')) return null;
+
+  const expected = OPTION_ORDER[draft.options.length] ?? String.fromCharCode(65 + draft.options.length);
+  const text = value.replace(/\*\s*$/, '').trim();
+  if (!text) return null;
+  return { text, isCorrect: value.endsWith('*'), label: label ?? expected };
+}
+
+
 function startDraft(
   remainder: string,
   defaultType: QuestionType,
@@ -288,6 +324,12 @@ export function parseExamImportText(text: string, defaultType: QuestionType): Ex
         const value = points[1].trim();
         if (/^\d+$/.test(value)) draft.points = Number(value);
         else if (value) draft.invalidPointsValue = value;
+        continue;
+      }
+
+      const implicit = implicitOption(line, draft);
+      if (implicit) {
+        draft.options.push(implicit);
         continue;
       }
 

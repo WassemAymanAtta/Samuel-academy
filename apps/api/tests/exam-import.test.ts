@@ -323,3 +323,51 @@ test('accepts an English answer key for choice questions', () => {
   );
   assert.deepEqual(preview.warnings, []);
 });
+
+test('keeps an option whose marker OCR mangled into "=("', () => {
+  const preview = parseExamImportText(
+    [
+      '1- ما هو العضو المسؤول عن ضخ الدم في الجسم؟',
+      'أ) الكبد',
+      '=( القلب',
+      'ج) الرئة',
+      'د) الكلية',
+      'الإجابة: ب',
+    ].join('\n'),
+    'MCQ',
+  );
+
+  assert.deepEqual(
+    preview.questions[0].options.map((option) => [option.text, option.isCorrect]),
+    [
+      ['الكبد', false],
+      ['القلب', true],
+      ['الرئة', false],
+      ['الكلية', false],
+    ],
+  );
+});
+
+test('strips a stray letter before the option marker and ignores page noise', () => {
+  const preview = parseExamImportText(
+    [
+      '1- ما الوحدة المستخدمة لقياس شدة التيار الكهربائي؟',
+      'أ) الفولت',
+      'اب) الأمبير',
+      'ج) الأوم',
+      'د) الواط',
+      '[REET',
+      'الإجابة: ب',
+    ].join('\n'),
+    'MCQ',
+  );
+
+  assert.deepEqual(
+    preview.questions[0].options.map((option) => option.text),
+    ['الفولت', 'الأمبير', 'الأوم', 'الواط'],
+  );
+  assert.deepEqual(
+    preview.questions[0].options.map((option) => option.isCorrect),
+    [false, true, false, false],
+  );
+});
