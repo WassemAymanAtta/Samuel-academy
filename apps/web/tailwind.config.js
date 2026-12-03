@@ -61,6 +61,21 @@ export default {
           '0%': { transform: 'scaleX(0)' },
           '100%': { transform: 'scaleX(1)' },
         },
+        'question-in': {
+          '0%': { opacity: '0', transform: 'translateY(14px) scale(0.985)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+        },
+        'shake': {
+          '0%, 100%': { transform: 'translateX(0)' },
+          '20%': { transform: 'translateX(-5px)' },
+          '40%': { transform: 'translateX(5px)' },
+          '60%': { transform: 'translateX(-3px)' },
+          '80%': { transform: 'translateX(3px)' },
+        },
+        'soft-pop': {
+          '0%': { opacity: '0', transform: 'scale(0.9)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
+        },
       },
       animation: {
         'fade-up': 'fade-up 0.45s ease-out both',
@@ -68,6 +83,9 @@ export default {
         'intro-ring': 'intro-ring 1.2s ease-out infinite',
         'intro-text': 'intro-text 0.5s ease-out both',
         'intro-line': 'intro-line 1.2s ease-in-out both',
+        'question-in': 'question-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both',
+        'shake': 'shake 0.4s ease-in-out both',
+        'soft-pop': 'soft-pop 0.25s ease-out both',
       },
     },
   },

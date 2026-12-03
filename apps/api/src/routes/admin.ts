@@ -15,6 +15,8 @@ import {
 } from '../lib/questionValidation';
 import { buildImportTemplate, parseExamImportText, type ExamImportPreview } from '../services/examImport';
 import { extractDocumentText } from '../services/documentText';
+import { aiStatus, solveQuestions, type SolverSuggestion } from '../services/aiSolver';
+import { notifyStudentsSafe } from '../services/notifications';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
@@ -383,7 +385,16 @@ function crud(path: string, model: 'subject' | 'course' | 'unit' | 'lesson', sch
       normalizePdfSource(data);
       normalizeMediaSource(data);
       if (slug && !data.slug) data.slug = slugify(String(data.name ?? data.title ?? 'item'));
-      res.status(201).json({ item: await delegate.create({ data }) });
+      const item = (await delegate.create({ data })) as { id: string; title?: string };
+      const title = String(item.title ?? '');
+      const body = typeof data.description === 'string' ? data.description.slice(0, 300) : undefined;
+      if (model === 'course') {
+        await notifyStudentsSafe({ type: 'COURSE', title: `كورس جديد: ${title}`, body, link: '/app/catalog' });
+      }
+      if (model === 'lesson' && data.isPublished !== false) {
+        await notifyStudentsSafe({ type: 'LESSON', title: `درس جديد: ${title}`, body, link: `/app/lesson/${item.id}` });
+      }
+      res.status(201).json({ item });
     }),
   );
 
@@ -457,6 +468,14 @@ adminRouter.post(
   '/exams',
   asyncHandler(async (req, res) => {
     const exam = await prisma.exam.create({ data: examSchema.parse(req.body) });
+    if (exam.isPublished) {
+      await notifyStudentsSafe({
+        type: 'EXAM',
+        title: `اختبار جديد: ${exam.title}`,
+        body: exam.description ?? undefined,
+        link: `/app/exam/${exam.id}`,
+      });
+    }
     res.status(201).json({ exam });
   }),
 );
@@ -467,6 +486,14 @@ adminRouter.put(
     const existing = await prisma.exam.findUnique({ where: { id: req.params.id } });
     if (!existing) throw notFound('الاختبار غير موجود');
     const exam = await prisma.exam.update({ where: { id: req.params.id }, data: examSchema.parse(req.body) });
+    if (!existing.isPublished && exam.isPublished) {
+      await notifyStudentsSafe({
+        type: 'EXAM',
+        title: `اختبار جديد: ${exam.title}`,
+        body: exam.description ?? undefined,
+        link: `/app/exam/${exam.id}`,
+      });
+    }
     res.json({ exam });
   }),
 );
@@ -531,6 +558,146 @@ adminRouter.post(
     });
 
     res.status(201).json({ questions: created });
+  }),
+);
+
+// ---------- Exam question import: AI answer key ----------
+const OPTION_LABELS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي'];
+
+function labelsFor(count: number) {
+  return Array.from({ length: count }, (_, index) => OPTION_LABELS[index] ?? String.fromCharCode(65 + index));
+}
+
+function normalizeTrueFalseOption(value: string) {
+  const text = value.trim();
+  if (/^(صح|صحيح|true)$/i.test(text)) return 'صح';
+  if (/^(خطأ|خطا|false)$/i.test(text)) return 'خطأ';
+  return null;
+}
+
+const solveRowSchema = z.object({
+  row: z.number().int().min(0).max(10000).optional(),
+  type: questionTypes,
+  prompt: z.string().trim().min(3).max(1000),
+  explanation: z.string().trim().max(2000).optional().nullable(),
+  expectedAnswer: z.string().trim().max(300).optional().nullable(),
+  points: z.number().int().min(1).max(20).default(1),
+  sortOrder: z.number().int().default(0),
+  options: z
+    .array(
+      z.object({
+        text: z.string().trim().min(1).max(300),
+        isCorrect: z.boolean().default(false),
+        sortOrder: z.number().int().default(0),
+      }),
+    )
+    .max(50)
+    .default([]),
+});
+
+type SolveRow = z.infer<typeof solveRowSchema>;
+
+function needsAnswer(row: SolveRow) {
+  if (row.type === 'SHORT_ANSWER') return !row.expectedAnswer;
+  return !row.options.some((option) => option.isCorrect);
+}
+
+function applySuggestion(row: SolveRow, suggestion: SolverSuggestion) {
+  if (row.type === 'SHORT_ANSWER') {
+    row.expectedAnswer = suggestion.answer.slice(0, 300);
+    return true;
+  }
+  if (row.type === 'TRUE_FALSE') {
+    const target = normalizeTrueFalseOption(suggestion.answer);
+    if (!target) return false;
+    row.options = row.options.map((option) => ({
+      ...option,
+      isCorrect: normalizeTrueFalseOption(option.text) === target,
+    }));
+    return row.options.some((option) => option.isCorrect);
+  }
+  const labels = labelsFor(row.options.length);
+  const wanted = new Set(
+    suggestion.answer
+      .split(/[,،]/)
+      .map((part) => part.trim())
+      .filter(Boolean),
+  );
+  row.options = row.options.map((option, index) => ({
+    ...option,
+    isCorrect: wanted.has(labels[index]),
+  }));
+  return row.options.some((option) => option.isCorrect);
+}
+
+adminRouter.get(
+  '/ai/status',
+  asyncHandler(async (_req, res) => {
+    res.json(aiStatus());
+  }),
+);
+
+adminRouter.post(
+  '/exams/:id/questions/import/solve',
+  asyncHandler(async (req, res) => {
+    const { questions, mode } = z
+      .object({
+        questions: z.array(solveRowSchema).min(1).max(200),
+        mode: z.enum(['missing', 'all']).default('missing'),
+      })
+      .parse(req.body);
+
+    const exam = await prisma.exam.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!exam) throw notFound('الاختبار غير موجود');
+
+    const rows: SolveRow[] = questions.map((question) => ({
+      ...question,
+      options: question.options.map((option) => ({ ...option })),
+    }));
+
+    const targets = rows
+      .map((row, index) => ({ row, index }))
+      .filter(({ row }) => (mode === 'all' ? true : needsAnswer(row)));
+
+    if (targets.length === 0) {
+      res.json({ questions: rows, solved: 0, unresolved: [], ai: aiStatus() });
+      return;
+    }
+
+    const payload = targets.map(({ row }) => ({
+      type: row.type,
+      prompt: row.prompt,
+      points: row.points,
+      options:
+        row.type === 'TRUE_FALSE'
+          ? [
+              { label: 'صح', text: 'صح' },
+              { label: 'خطأ', text: 'خطأ' },
+            ]
+          : row.options.map((option, index) => ({
+              label: labelsFor(row.options.length)[index],
+              text: option.text,
+            })),
+    }));
+
+    const suggestions = await solveQuestions(payload);
+    const solvedIndexes = new Set<number>();
+
+    for (const suggestion of suggestions) {
+      const target = targets[suggestion.index - 1];
+      if (!target) continue;
+      if (!applySuggestion(target.row, suggestion)) continue;
+      solvedIndexes.add(target.index);
+      if (!target.row.explanation && suggestion.explanation) {
+        target.row.explanation = suggestion.explanation.slice(0, 2000);
+      }
+    }
+
+    const unresolved = targets
+      .filter(({ index }) => !solvedIndexes.has(index))
+      .map(({ row }) => row.row ?? 0);
+
+    res.json({ questions: rows, solved: solvedIndexes.size, unresolved, ai: aiStatus() });
   }),
 );
 

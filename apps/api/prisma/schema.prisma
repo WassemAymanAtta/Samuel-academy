@@ -63,6 +63,7 @@ model User {
   examAttempts        ExamAttempt[]
   examAttemptSessions ExamAttemptSession[]
   uploadedFiles       FileAsset[]     @relation("UploadedFiles")
+  notifications       Notification[]
 }
 
 model FileAsset {
@@ -288,6 +289,10 @@ model ExamAttemptSession {
   submittedAt    DateTime?
   abandonedAt    DateTime?
   idempotencyKey String?
+  // Answers already confirmed question-by-question. They are locked: the final
+  // submission merges these over whatever the client sends, so a student cannot
+  // peek at "correct/wrong" and then change the answer.
+  checkedAnswers Json?
 
   user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   exam    Exam         @relation(fields: [examId], references: [id], onDelete: Cascade)
@@ -328,4 +333,26 @@ model LessonProgress {
   lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@unique([userId, lessonId])
+}
+
+enum NotificationType {
+  EXAM
+  LESSON
+  COURSE
+  SYSTEM
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
 }

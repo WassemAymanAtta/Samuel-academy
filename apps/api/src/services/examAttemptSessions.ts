@@ -1,7 +1,7 @@
 import type { AnswerOption, Prisma, Question } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { conflict, forbidden, notFound } from '../lib/errors';
-import { gradeAttempt, type SubmittedAnswers } from './grading';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
+import { gradeAttempt, gradeQuestion, type SubmittedAnswers } from './grading';
 
 type Tx = Prisma.TransactionClient;
 
@@ -24,7 +24,10 @@ type SessionRow = {
   submittedAt: Date | null;
   abandonedAt: Date | null;
   idempotencyKey: string | null;
+  checkedAnswers: Prisma.JsonValue | null;
 };
+
+export type CheckedAnswer = { answer: string | string[]; correct: boolean };
 
 type AttemptRow = {
   id: string;
@@ -146,6 +149,18 @@ export async function startAttemptSession(input: {
   });
 }
 
+function readChecked(value: Prisma.JsonValue | null): Record<string, CheckedAnswer> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return value as Record<string, CheckedAnswer>;
+}
+
+export function checkedAnswerFor(
+  session: Pick<SessionRow, 'checkedAnswers'>,
+  questionId: string,
+): CheckedAnswer | null {
+  return readChecked(session.checkedAnswers)[questionId] ?? null;
+}
+
 export async function submitAttemptSession(input: {
   exam: AttemptExam;
   userId: string;
@@ -197,14 +212,21 @@ export async function submitAttemptSession(input: {
     // The session being submitted already owns one slot; exclude it from the count.
     await assertCapacity(tx, exam, userId, session.id);
 
-    const { feedback, score, maxScore, percent } = gradeAttempt(exam.questions, answers);
+    // Answers confirmed one-by-one are locked on the server, so a student cannot
+    // learn "correct/wrong" and then rewrite them in the final payload.
+    const mergedAnswers: SubmittedAnswers = { ...answers };
+    for (const [questionId, entry] of Object.entries(readChecked(session.checkedAnswers))) {
+      mergedAnswers[questionId] = entry.answer;
+    }
+
+    const { feedback, score, maxScore, percent } = gradeAttempt(exam.questions, mergedAnswers);
     const storedFeedback = feedback.map((item) => ({ questionId: item.questionId }));
 
     const attempt = await tx.examAttempt.create({
       data: {
         examId: exam.id,
         userId,
-        answers: answers as never,
+        answers: mergedAnswers as never,
         score,
         maxScore,
         passed: percent >= exam.passingScore,
@@ -227,6 +249,70 @@ export async function submitAttemptSession(input: {
       select: { id: true },
     });
     return { attempt, isFirst: first?.id === attempt.id, replay: false };
+  });
+}
+
+export async function checkAttemptAnswer(input: {
+  exam: AttemptExam;
+  userId: string;
+  sessionId: string;
+  questionId: string;
+  answer: string | string[];
+}) {
+  const { exam, userId, sessionId, questionId, answer } = input;
+  const question = exam.questions.find((item) => item.id === questionId);
+  if (!question) throw badRequest('السؤال لا ينتمي إلى هذا الاختبار');
+
+  return prisma.$transaction(async (tx) => {
+    await lockPair(tx, userId, exam.id);
+    const now = await dbNow(tx);
+
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "ExamAttemptSession"
+      WHERE "id" = ${sessionId} AND "userId" = ${userId} AND "examId" = ${exam.id}
+      FOR UPDATE`;
+    if (locked.length === 0) throw notFound('جلسة الاختبار غير موجودة');
+
+    const session = (await tx.examAttemptSession.findUniqueOrThrow({
+      where: { id: sessionId },
+    })) as SessionRow;
+    if (session.submittedAt) throw conflict('تم إرسال هذه الجلسة بالفعل');
+    if (session.abandonedAt) throw conflict('تم إلغاء هذه الجلسة');
+    if (isExpired(session, now)) throw forbidden('انتهى وقت هذا الاختبار');
+
+    const checked = readChecked(session.checkedAnswers);
+    const priorAttempts = await tx.examAttempt.count({ where: { userId, examId: exam.id } });
+    // Repeated attempts stay a black box: instant correct/wrong would turn the
+    // exam into an answer oracle. The answer is still locked for submission.
+    const disclose = priorAttempts === 0;
+
+    const existing = checked[questionId];
+    if (existing) {
+      const strikes = Object.values(checked).filter((entry) => !entry.correct).length;
+      return {
+        correct: disclose ? existing.correct : null,
+        locked: true,
+        strikes,
+        answered: Object.keys(checked).length,
+      };
+    }
+
+    const feedback = gradeQuestion(question, answer);
+    const next: Record<string, CheckedAnswer> = {
+      ...checked,
+      [questionId]: { answer, correct: feedback.correct },
+    };
+    await tx.examAttemptSession.update({
+      where: { id: session.id },
+      data: { checkedAnswers: next as never },
+    });
+
+    return {
+      correct: disclose ? feedback.correct : null,
+      locked: true,
+      strikes: Object.values(next).filter((entry) => !entry.correct).length,
+      answered: Object.keys(next).length,
+    };
   });
 }
 

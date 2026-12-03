@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Bell,
   BookOpen,
+  CheckCheck,
   ClipboardList,
   CreditCard,
   GraduationCap,
@@ -23,6 +25,7 @@ import { Logo } from './Logo';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../context/ThemeContext';
 import { Button } from './ui';
+import { api } from '../lib/api';
 
 const studentNav = [
   { to: '/app', label: 'الرئيسية', short: 'الرئيسية', icon: Home, end: true },
@@ -64,6 +67,147 @@ function NavItems({ items, onNavigate }: { items: typeof studentNav; onNavigate?
         </NavLink>
       ))}
     </nav>
+  );
+}
+
+interface NotificationItem {
+  id: string;
+  type: 'EXAM' | 'LESSON' | 'COURSE' | 'SYSTEM';
+  title: string;
+  body: string | null;
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+const notificationTones: Record<NotificationItem['type'], string> = {
+  EXAM: 'bg-gold/20 text-amber-800',
+  LESSON: 'bg-teal-light text-teal-dark',
+  COURSE: 'bg-navy/10 text-navy',
+  SYSTEM: 'bg-slate-100 text-slate-600',
+};
+
+function timeAgo(value: string) {
+  const minutes = Math.floor((Date.now() - new Date(value).getTime()) / 60000);
+  if (minutes < 1) return 'الآن';
+  if (minutes < 60) return `منذ ${minutes} دقيقة`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `منذ ${hours} ساعة`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? 'منذ يوم' : `منذ ${days} أيام`;
+}
+
+function NotificationBell() {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [unread, setUnread] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  async function load() {
+    try {
+      const data = await api.get<{ items: NotificationItem[]; unread: number }>('/api/notifications');
+      setItems(data.items ?? []);
+      setUnread(data.unread ?? 0);
+    } catch {
+      // A notification hiccup must never break the layout.
+    }
+  }
+
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(load, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    load();
+    const onClick = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  async function markRead(id?: string) {
+    try {
+      const result = await api.post<{ ok: boolean; unread: number }>('/api/notifications/read', id ? { id } : {});
+      setUnread(result.unread);
+      setItems((prev) => prev.map((item) => (id && item.id !== id ? item : { ...item, readAt: item.readAt ?? new Date().toISOString() })));
+    } catch {
+      // Ignore; the next poll corrects the state.
+    }
+  }
+
+  return (
+    <div className="relative" ref={containerRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="relative flex h-9 w-9 items-center justify-center rounded-full text-navy transition hover:bg-slate-100"
+        aria-label="الإشعارات"
+        aria-expanded={open}
+      >
+        <Bell className="h-[18px] w-[18px]" />
+        {unread > 0 && (
+          <span className="absolute -top-0.5 -left-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white">
+            {unread > 9 ? '9+' : unread}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-11 z-50 w-[min(88vw,21rem)] overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-lift animate-soft-pop">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+            <p className="text-sm font-extrabold text-navy">الإشعارات</p>
+            {unread > 0 && (
+              <button type="button" onClick={() => markRead()} className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-dark hover:underline">
+                <CheckCheck className="h-3.5 w-3.5" /> تعليم الكل كمقروء
+              </button>
+            )}
+          </div>
+          <div className="max-h-96 overflow-y-auto">
+            {items.length === 0 ? (
+              <p className="px-4 py-8 text-center text-xs font-bold text-muted">لا توجد إشعارات بعد. ستظهر هنا عند إضافة درس أو اختبار أو كورس جديد.</p>
+            ) : (
+              items.map((item) => {
+                const content = (
+                  <div className={`flex gap-3 px-4 py-3 transition hover:bg-slate-50 ${item.readAt ? 'opacity-70' : ''}`}>
+                    <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${item.readAt ? 'bg-slate-200' : 'bg-teal'}`} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-xs font-extrabold text-navy">{item.title}</p>
+                        <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold ${notificationTones[item.type]}`}>
+                          {item.type === 'EXAM' ? 'اختبار' : item.type === 'LESSON' ? 'درس' : item.type === 'COURSE' ? 'كورس' : 'نظام'}
+                        </span>
+                      </div>
+                      {item.body && <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted">{item.body}</p>}
+                      <p className="mt-1 text-[10px] font-bold text-slate-400">{timeAgo(item.createdAt)}</p>
+                    </div>
+                  </div>
+                );
+                return item.link ? (
+                  <Link key={item.id} to={item.link} onClick={() => { markRead(item.id); setOpen(false); }} className="block border-b border-slate-50 last:border-0">
+                    {content}
+                  </Link>
+                ) : (
+                  <button key={item.id} type="button" onClick={() => markRead(item.id)} className="block w-full border-b border-slate-50 text-right last:border-0">
+                    {content}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -117,6 +261,7 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
           <span className="mr-1 hidden rounded-lg bg-navy/5 px-2.5 py-1 text-[11px] font-extrabold text-navy sm:inline">{panelTitle}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <NotificationBell />
           <ThemeToggle />
           <div className="hidden text-left sm:block">
             <p className="text-xs font-bold text-navy">{user?.name}</p>

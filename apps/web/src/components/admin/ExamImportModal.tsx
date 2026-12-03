@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileUp, Plus, Trash2 } from 'lucide-react';
+import { Download, FileUp, Plus, Trash2, Wand2 } from 'lucide-react';
 import { ApiError, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, api } from '../../lib/api';
 import { extractTextLocally, needsClientExtraction } from '../../lib/ocr';
 import { Alert, Button, Field, Modal, Select, Spinner, TextArea, TextInput } from '../ui';
@@ -45,6 +45,13 @@ interface PreviewResponse {
   questions: PreviewQuestion[];
   warnings: PreviewWarning[];
   issues: PreviewIssue[];
+}
+
+interface SolveResponse {
+  questions: Array<ImportedRow & { row?: number }>;
+  solved: number;
+  unresolved: number[];
+  ai: { configured: boolean; model: string | null };
 }
 
 interface Props {
@@ -153,6 +160,8 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
   const [issues, setIssues] = useState<PreviewIssue[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [solveLoading, setSolveLoading] = useState(false);
+  const [solveNote, setSolveNote] = useState('');
   const [previewStage, setPreviewStage] = useState('');
   const [error, setError] = useState('');
 
@@ -164,6 +173,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
     setWarnings([]);
     setIssues([]);
     setPreviewStage('');
+    setSolveNote('');
     setError('');
   }, [open, examId]);
 
@@ -310,6 +320,52 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
     }
   }
 
+  async function handleSolve() {
+    if (rows.length === 0) {
+      setError('لا توجد أسئلة لحلها');
+      return;
+    }
+    setSolveLoading(true);
+    setError('');
+    setSolveNote('');
+    try {
+      const payload = {
+        mode: 'missing' as const,
+        questions: rows.map((row, index) => ({
+          row: row.sourceRow,
+          type: row.type,
+          prompt: row.prompt,
+          explanation: row.explanation ?? null,
+          expectedAnswer: row.expectedAnswer ?? null,
+          points: row.points,
+          sortOrder: index,
+          options: row.options.map((option, optionIndex) => ({
+            text: option.text,
+            isCorrect: option.isCorrect,
+            sortOrder: optionIndex,
+          })),
+        })),
+      };
+      const result = await api.post<SolveResponse>(
+        `/api/admin/exams/${examId}/questions/import/solve`,
+        payload,
+      );
+      setRows(
+        result.questions.map((question, index) =>
+          normalizeRow(question, index, question.row ?? index + 1),
+        ),
+      );
+      setIssues([]);
+      setSolveNote(
+        `اقترح الموقع إجابات لـ ${result.solved} سؤال. راجعها بنفسك قبل الاعتماد${result.unresolved.length > 0 ? `؛ ${result.unresolved.length} سؤال لم يتم حله` : ''}.`,
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'تعذّر حل الأسئلة آليًا');
+    } finally {
+      setSolveLoading(false);
+    }
+  }
+
   async function handleSave() {
     if (rows.length === 0) {
       setError('لا توجد أسئلة لحفظها');
@@ -448,8 +504,26 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-extrabold text-navy">مراجعة الأسئلة</p>
-            <p className="text-xs text-muted">{rows.length} سؤال جاهز للمراجعة</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                loading={solveLoading}
+                disabled={rows.length === 0 || previewLoading}
+                onClick={handleSolve}
+              >
+                <Wand2 className="h-4 w-4" /> حل الأسئلة آليًا
+              </Button>
+              <p className="text-xs text-muted">{rows.length} سؤال جاهز للمراجعة</p>
+            </div>
           </div>
+
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-bold leading-relaxed text-slate-500">
+            الحل الآلي يقترح الإجابات فقط عندما لا يكون السؤال محددًا بإجابة. راجع كل اقتراح قبل الحفظ — لا يُعتمد أي سؤال تلقائيًا.
+          </p>
+
+          {solveNote && <Alert kind="info">{solveNote}</Alert>}
 
           {rows.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-muted">

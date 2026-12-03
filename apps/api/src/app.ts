@@ -19,6 +19,7 @@ import { examRouter } from './routes/exams';
 import { adminRouter } from './routes/admin';
 import { uploadRouter } from './routes/uploads';
 import { fileRouter } from './routes/files';
+import { notificationRouter } from './routes/notifications';
 
 export function createApp() {
   const app = express();
@@ -88,6 +89,7 @@ export function createApp() {
   app.use('/api/student', studentRouter);
   app.use('/api', paymentRouter);
   app.use('/api', examRouter);
+  app.use('/api/notifications', notificationRouter);
   app.use('/api/files', fileRouter);
 
   // Auth before raw parsers: anonymous clients can no longer make the API

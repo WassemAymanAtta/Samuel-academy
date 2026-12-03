@@ -8,6 +8,7 @@ import { firstAttemptIdFor, safeFeedback } from '../services/examDisclosure';
 import { publicQuestion, type SubmittedAnswers } from '../services/grading';
 import {
   abandonAttemptSession,
+  checkAttemptAnswer,
   receiptForSession,
   sessionState,
   startAttemptSession,
@@ -17,13 +18,12 @@ import {
 export const examRouter = Router();
 examRouter.use(requireAuth);
 
+const answerValueSchema = z.union([z.string().max(2000), z.array(z.string().max(200)).max(50)]);
+
 // Bounded arrays are an interim mitigation for the Zod advisory: a hostile
 // authenticated payload cannot create thousands of validation issues under 1 MB.
 const answersSchema = z
-  .record(
-    z.string().max(100),
-    z.union([z.string().max(2000), z.array(z.string().max(200)).max(50)]),
-  )
+  .record(z.string().max(100), answerValueSchema)
   .refine((value) => Object.keys(value).length <= 500, { message: 'عدد الإجابات كبير جداً' });
 
 function idempotencyKeyFrom(req: { header: (name: string) => string | undefined }) {
@@ -134,6 +134,29 @@ examRouter.post(
     await loadAttemptExam(req.user!.id, req.params.id);
     await abandonAttemptSession({ userId: req.user!.id, examId: req.params.id, sessionId });
     res.json({ ok: true });
+  }),
+);
+
+examRouter.post(
+  '/exams/:id/attempts/check',
+  requireStudent,
+  asyncHandler(async (req, res) => {
+    const body = z
+      .object({
+        sessionId: z.string().min(1).max(100),
+        questionId: z.string().min(1).max(100),
+        answer: answerValueSchema,
+      })
+      .parse(req.body);
+    const exam = await loadAttemptExam(req.user!.id, req.params.id);
+    const result = await checkAttemptAnswer({
+      exam,
+      userId: req.user!.id,
+      sessionId: body.sessionId,
+      questionId: body.questionId,
+      answer: body.answer,
+    });
+    res.json(result);
   }),
 );
 

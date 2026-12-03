@@ -116,6 +116,17 @@ const paymentDetails = {
   ewallet: paymentDetail('PAYMENT_EWALLET', 'DEMO_PAYMENT_EWALLET', 'DEMO - Vodafone Cash: 01000000000'),
 };
 
+// Optional AI provider used to fill answer keys for imported papers that have
+// no answers. Any OpenAI-compatible endpoint works; a Gemini key (AIza…) is
+// routed to Google's OpenAI-compatible URL automatically.
+const aiApiKey = (process.env.AI_API_KEY ?? '').trim();
+const aiIsGeminiKey = aiApiKey.startsWith('AIza');
+const aiBaseUrl = (
+  process.env.AI_BASE_URL ??
+  (aiIsGeminiKey ? 'https://generativelanguage.googleapis.com/v1beta/openai' : 'https://api.openai.com/v1')
+).replace(/\/+$/, '');
+const aiModel = process.env.AI_MODEL ?? (aiIsGeminiKey ? 'gemini-2.0-flash' : 'gpt-4o-mini');
+
 export const config = {
   port: Number(process.env.PORT ?? 4000),
   webOrigin: required('WEB_ORIGIN', 'http://localhost:5173'),
@@ -137,4 +148,5 @@ export const config = {
   uploadDir,
   maxUploadBytes,
   maxMediaBytes,
+  ai: { apiKey: aiApiKey, baseUrl: aiBaseUrl, model: aiModel },
 };

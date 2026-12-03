@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ClipboardList, Lock } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ClipboardList, Lock, XCircle } from 'lucide-react';
 import { ApiError, api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Button, Card, Spinner } from '../../components/ui';
 
@@ -31,6 +31,12 @@ interface StartResult {
   serverNow: string;
   attempt?: { id: string; submittedAt: string };
 }
+interface CheckResult {
+  correct: boolean | null;
+  locked: boolean;
+  strikes: number;
+  answered: number;
+}
 interface Result {
   attempt: { id: string; score?: number; maxScore?: number; percent?: number; passed?: boolean; submittedAt?: string };
   feedback?: Array<{ questionId: string; prompt: string }>;
@@ -52,6 +58,9 @@ export default function ExamPage() {
   const [error, setError] = useState('');
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [current, setCurrent] = useState(0);
+  const [checked, setChecked] = useState<Record<string, boolean | null>>({});
+  const [strikes, setStrikes] = useState(0);
   // Server clock offset keeps the countdown honest even when the browser clock
   // is ahead/behind. A small lead lets the auto-submit reach the server before
   // the session actually expires.
@@ -81,6 +90,9 @@ export default function ExamPage() {
       setAnswers({});
       setResult(null);
       setError('');
+      setCurrent(0);
+      setChecked({});
+      setStrikes(0);
       setNowMs(Date.now());
       setClockOffsetMs(new Date(serverNow).getTime() - Date.now());
       autoSubmittedRef.current = false;
@@ -121,6 +133,9 @@ export default function ExamPage() {
       setIdempotencyKey(null);
       setAnswers({});
       setResult(null);
+      setChecked({});
+      setStrikes(0);
+      setCurrent(0);
       setError('');
       setSessionNotice('تم إلغاء الجلسة. لا يمكن استئنافها، وتُحتسب ضمن محاولاتك إذا كان حد المحاولات مفعّلًا.');
       queryClient.invalidateQueries({ queryKey: queryKeys.exam(id!) });
@@ -144,6 +159,20 @@ export default function ExamPage() {
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر إرسال الإجابات'),
+  });
+
+  const check = useMutation({
+    mutationFn: (payload: { questionId: string; answer: string | string[] }) =>
+      api.post<CheckResult>(`/api/exams/${id}/attempts/check`, {
+        sessionId: session!.id,
+        questionId: payload.questionId,
+        answer: payload.answer,
+      }),
+    onSuccess: (value, payload) => {
+      setChecked((prev) => ({ ...prev, [payload.questionId]: value.correct }));
+      setStrikes(value.strikes);
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر التحقق من الإجابة'),
   });
 
   useEffect(() => {
@@ -170,11 +199,23 @@ export default function ExamPage() {
   }
   if (!data) return <div className="text-sm text-rose-600">تعذّر تحميل الاختبار.</div>;
 
-  const answeredCount = Object.values(answers).filter((v) => (Array.isArray(v) ? v.length > 0 : !!v)).length;
+  const total = data.questions.length;
+  const answeredCount = data.questions.filter((question) => {
+    const value = answers[question.id];
+    return Array.isArray(value) ? value.length > 0 : Boolean(value && String(value).trim());
+  }).length;
   const secondsLeft = session?.expiresAt
     ? Math.max(0, Math.ceil((new Date(session.expiresAt).getTime() - (nowMs + clockOffsetMs)) / 1000))
     : null;
   const expired = secondsLeft === 0;
+  const question = data.questions[Math.min(current, Math.max(total - 1, 0))];
+  const questionChecked = question ? question.id in checked : false;
+  const questionCorrect = question ? checked[question.id] : undefined;
+  const currentAnswer = question ? answers[question.id] : undefined;
+  const hasAnswer = Array.isArray(currentAnswer)
+    ? currentAnswer.length > 0
+    : Boolean(currentAnswer && String(currentAnswer).trim());
+  const isLast = current >= total - 1;
 
   function requestAbandon() {
     if (window.confirm('سيتم إلغاء جلسة الاختبار وفقدان جميع الإجابات الحالية. هل أنت متأكد؟')) {
@@ -187,9 +228,22 @@ export default function ExamPage() {
   }
   function toggleMulti(questionId: string, value: string) {
     setAnswers((prev) => {
-      const current = (prev[questionId] as string[] | undefined) ?? [];
-      return { ...prev, [questionId]: current.includes(value) ? current.filter((v) => v !== value) : [...current, value] };
+      const currentValues = (prev[questionId] as string[] | undefined) ?? [];
+      return { ...prev, [questionId]: currentValues.includes(value) ? currentValues.filter((v) => v !== value) : [...currentValues, value] };
     });
+  }
+
+  function checkCurrent() {
+    if (!question || !hasAnswer || questionChecked || check.isPending) return;
+    check.mutate({ questionId: question.id, answer: currentAnswer! });
+  }
+
+  function advance() {
+    if (!isLast) {
+      setCurrent((value) => value + 1);
+      return;
+    }
+    if (!submit.isPending && !expired) submit.mutate();
   }
 
   if (result) {
@@ -219,6 +273,9 @@ export default function ExamPage() {
                     : `لم تصل لدرجة النجاح (${result.passingScore ?? data.exam.passingScore}%). حاول مرة أخرى.`)
                 : (result.message ?? 'لا يتم عرض درجات المحاولات المتكررة.')}
             </p>
+            {!result.repeated && strikes > 0 && (
+              <p className="mt-1 text-sm font-bold text-white/90">عدد الإجابات غير الصحيحة أثناء الاختبار: {strikes}</p>
+            )}
           </div>
           <div className="space-y-4 p-6">
             <h2 className="font-extrabold text-navy">مراجعة الأسئلة</h2>
@@ -279,6 +336,7 @@ export default function ExamPage() {
       {!session && (
         <Card className="mb-6 p-6 text-center">
           <p className="text-sm font-bold text-navy">يبدأ الوقت بعد الضغط على زر البدء، ويُحسب من سيرفر الاختبار.</p>
+          <p className="mt-2 text-xs text-muted">يظهر سؤال واحد في كل مرة. تحقق من إجابتك ثم انتقل للسؤال التالي، وكل إجابة خاطئة تُحتسب خطأ واحدًا.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-3">
             <Button loading={start.isPending} onClick={() => start.mutate()}>{sessionNotice ? 'ابدأ جلسة جديدة' : 'ابدأ الاختبار'}</Button>
           </div>
@@ -287,7 +345,10 @@ export default function ExamPage() {
 
       {session && !expired && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal/30 bg-teal-light/40 p-4 text-sm">
-          <span className="font-bold text-teal-dark">الوقت المتبقي: {secondsLeft === null ? 'غير محدد' : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-bold text-teal-dark">الوقت المتبقي: {secondsLeft === null ? 'غير محدد' : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`}</span>
+            <Badge tone={strikes > 0 ? 'rose' : 'slate'}>الأخطاء: {strikes}</Badge>
+          </div>
           <Button size="sm" variant="ghost" loading={abandon.isPending} onClick={requestAbandon}>إلغاء الجلسة</Button>
         </div>
       )}
@@ -301,58 +362,105 @@ export default function ExamPage() {
         </div>
       )}
 
-      {session && (
+      {session && question && !expired && (
         <div className="space-y-5">
-          {data.questions.map((question, index) => (
-            <Card key={question.id} className="p-5">
-              <div className="mb-4 flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center gap-1 rounded-lg bg-navy p-1 text-xs font-bold text-white">{index + 1}</span>
-                  <div>
-                    <p className="font-bold text-navy">{question.prompt}</p>
-                    <p className="mt-1 text-xs text-muted">{typeLabels[question.type]} · {question.points} نقطة</p>
-                  </div>
-                </div>
-                <Badge tone="slate">{question.points} نقطة</Badge>
-              </div>
+          <div>
+            <div className="mb-2 flex items-center justify-between text-xs font-bold text-muted">
+              <span>السؤال {current + 1} من {total}</span>
+              <span>{answeredCount} إجابة مسجّلة</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-teal transition-all duration-500"
+                style={{ width: `${((current + (questionChecked ? 1 : 0)) / total) * 100}%` }}
+              />
+            </div>
+          </div>
 
-              {(question.type === 'MCQ' || question.type === 'TRUE_FALSE') && (
-                <div className="space-y-2">
-                  {question.options.map((option) => (
-                    <label key={option.id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm transition ${answers[question.id] === option.id ? 'border-teal bg-teal-light/50 font-bold text-teal-dark' : 'border-slate-200 hover:border-slate-200'}`}>
-                      <input type="radio" name={question.id} className="accent-teal" checked={answers[question.id] === option.id} onChange={() => setSingle(question.id, option.id)} />
+          <Card key={question.id} className="animate-question-in p-6">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-navy text-xs font-bold text-white">{current + 1}</span>
+                <div>
+                  <p className="text-lg font-bold leading-relaxed text-navy">{question.prompt}</p>
+                  <p className="mt-1 text-xs text-muted">{typeLabels[question.type]} · {question.points} نقطة</p>
+                </div>
+              </div>
+              <Badge tone="slate">{question.points} نقطة</Badge>
+            </div>
+
+            {(question.type === 'MCQ' || question.type === 'TRUE_FALSE') && (
+              <div className="space-y-2">
+                {question.options.map((option) => {
+                  const selected = answers[question.id] === option.id;
+                  const state = questionChecked && selected
+                    ? questionCorrect === true ? 'border-teal bg-teal-light/60 text-teal-dark' : questionCorrect === false ? 'border-rose-400 bg-rose-50 text-rose-700 animate-shake' : 'border-slate-300 bg-slate-50 text-slate-600'
+                    : selected ? 'border-teal bg-teal-light/50 font-bold text-teal-dark' : 'border-slate-200 hover:border-teal/40 hover:bg-slate-50';
+                  return (
+                    <label key={option.id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm transition ${state} ${questionChecked ? 'cursor-default' : ''}`}>
+                      <input type="radio" name={question.id} className="accent-teal" checked={selected} disabled={questionChecked} onChange={() => setSingle(question.id, option.id)} />
                       {option.text}
                     </label>
-                  ))}
+                  );
+                })}
+              </div>
+            )}
+
+            {question.type === 'MULTIPLE_SELECT' && (
+              <div className="space-y-2">
+                {question.options.map((option) => {
+                  const selected = ((answers[question.id] as string[] | undefined) ?? []).includes(option.id);
+                  const state = questionChecked && selected
+                    ? questionCorrect === true ? 'border-teal bg-teal-light/60 text-teal-dark' : questionCorrect === false ? 'border-rose-400 bg-rose-50 text-rose-700 animate-shake' : 'border-slate-300 bg-slate-50 text-slate-600'
+                    : selected ? 'border-teal bg-teal-light/50 font-bold text-teal-dark' : 'border-slate-200 hover:border-teal/40 hover:bg-slate-50';
+                  return (
+                    <label key={option.id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm transition ${state} ${questionChecked ? 'cursor-default' : ''}`}>
+                      <input type="checkbox" className="accent-teal" checked={selected} disabled={questionChecked} onChange={() => toggleMulti(question.id, option.id)} />
+                      {option.text}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            {question.type === 'SHORT_ANSWER' && (
+              <input
+                className="code-ltr text-left"
+                value={(answers[question.id] as string | undefined) ?? ''}
+                disabled={questionChecked}
+                onChange={(e) => setSingle(question.id, e.target.value)}
+                placeholder="اكتب إجابتك هنا..."
+              />
+            )}
+
+            {questionChecked && questionCorrect !== null && questionCorrect !== undefined && (
+              <div className={`mt-4 flex items-start gap-2 rounded-xl p-3 text-sm font-bold ${questionCorrect ? 'bg-teal-light/60 text-teal-dark' : 'bg-rose-50 text-rose-700'}`}>
+                {questionCorrect ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" /> : <XCircle className="mt-0.5 h-5 w-5 shrink-0" />}
+                <div>
+                  <p>{questionCorrect ? 'إجابة صحيحة، أحسنت!' : `إجابة غير صحيحة — هذه الخطأ رقم ${strikes}.`}</p>
+                  {!questionCorrect && <p className="mt-1 text-xs font-bold text-rose-600/80">لا مشكلة، نكمل للسؤال التالي. راجع الفكرة بعد الاختبار.</p>}
                 </div>
-              )}
+              </div>
+            )}
+            {questionChecked && questionCorrect === null && (
+              <div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm font-bold text-slate-600">
+                تم تسجيل إجابتك. لا تظهر النتيجة الفورية في المحاولات المتكررة.
+              </div>
+            )}
 
-              {question.type === 'MULTIPLE_SELECT' && (
-                <div className="space-y-2">
-                  {question.options.map((option) => {
-                    const selected = ((answers[question.id] as string[] | undefined) ?? []).includes(option.id);
-                    return (
-                      <label key={option.id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm transition ${selected ? 'border-teal bg-teal-light/50 font-bold text-teal-dark' : 'border-slate-200 hover:border-slate-200'}`}>
-                        <input type="checkbox" className="accent-teal" checked={selected} onChange={() => toggleMulti(question.id, option.id)} />
-                        {option.text}
-                      </label>
-                    );
-                  })}
-                </div>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs font-bold text-muted">{hasAnswer ? 'يمكنك الآن التحقق من الإجابة' : 'اختر أو اكتب إجابة أولًا'}</p>
+              {!questionChecked ? (
+                <Button loading={check.isPending} disabled={!hasAnswer} onClick={checkCurrent}>تحقق من الإجابة</Button>
+              ) : (
+                <Button loading={submit.isPending && isLast} disabled={expired} onClick={advance}>
+                  {isLast ? 'إنهاء الاختبار وإظهار النتيجة' : 'السؤال التالي'}
+                </Button>
               )}
+            </div>
+          </Card>
 
-              {question.type === 'SHORT_ANSWER' && (
-                <input className="code-ltr text-left" value={(answers[question.id] as string | undefined) ?? ''} onChange={(e) => setSingle(question.id, e.target.value)} placeholder="اكتب إجابتك هنا..." />
-              )}
-            </Card>
-          ))}
-        </div>
-      )}
-
-      {session && (
-        <div className="sticky bottom-20 mt-7 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-lift">
-          <p className="text-xs font-bold text-muted">{answeredCount} من {data.questions.length} سؤال تمت الإجابة عليه</p>
-          <Button loading={submit.isPending} disabled={answeredCount === 0 || expired} onClick={() => { if (!submit.isPending && !expired) submit.mutate(); }}>إرسال الإجابات وتصحيحها</Button>
+          <p className="text-center text-xs text-muted">تُحفظ الإجابات على السيرفر لحظة التحقق منها، ولا يمكن تعديلها بعد ذلك.</p>
         </div>
       )}
     </div>
