@@ -145,8 +145,8 @@ test('keeps a row with out-of-range points in the preview and flags it', () => {
   assert.equal(preview.issues[0].field, 'points');
 });
 
-test('flags negative, decimal and Arabic-Indic point values instead of defaulting', () => {
-  for (const value of ['-2', '2.5', '٢']) {
+test('flags negative and decimal point values instead of defaulting', () => {
+  for (const value of ['-2', '2.5']) {
     const preview = parseExamImportText(
       ['1. [MCQ] Pick one.', 'A) Alpha*', 'B) Beta', `P: ${value}`].join('\n'),
       'MCQ',
@@ -252,4 +252,74 @@ test('recognizes English and Arabic true/false answers', () => {
   assert.equal(parseTrueFalseAnswer('صحيح'), 'صح');
   assert.equal(parseTrueFalseAnswer('خطأ'), 'خطأ');
   assert.equal(parseTrueFalseAnswer('maybe'), null);
+});
+
+test('parses an Arabic paper with Arabic option markers and an answer key', () => {
+  const preview = parseExamImportText(
+    ['1- ما عاصمة مصر؟', 'أ) القاهرة', 'ب) الجيزة', 'ج) الإسكندرية', 'الإجابة: أ', 'النقاط: ٢'].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.questions.length, 1);
+  assert.equal(preview.questions[0].prompt, 'ما عاصمة مصر؟');
+  assert.equal(preview.questions[0].points, 2);
+  assert.deepEqual(
+    preview.questions[0].options.map((option) => [option.text, option.isCorrect]),
+    [
+      ['القاهرة', true],
+      ['الجيزة', false],
+      ['الإسكندرية', false],
+    ],
+  );
+  assert.deepEqual(preview.issues, []);
+});
+
+test('splits inline OCR options and applies an Arabic answer key', () => {
+  const preview = parseExamImportText(
+    ['1. [MCQ] ما هو 2 + 2؟ أ) 3 ب) 4 ج) 5', 'الإجابة: ب'].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.questions.length, 1);
+  assert.equal(preview.questions[0].prompt, 'ما هو 2 + 2؟');
+  assert.deepEqual(
+    preview.questions[0].options.map((option) => [option.text, option.isCorrect]),
+    [
+      ['3', false],
+      ['4', true],
+      ['5', false],
+    ],
+  );
+});
+
+test('reads Arabic-Indic numbering and answer letters', () => {
+  const preview = parseExamImportText(
+    ['٢. [MCQ] اختر العدد الزوجي.', 'أ) ٣', 'ب) ٨', 'الإجابة: ب'].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.questions[0].row, 2);
+  assert.deepEqual(
+    preview.questions[0].options.map((option) => [option.text, option.isCorrect]),
+    [
+      ['3', false],
+      ['8', true],
+    ],
+  );
+});
+
+test('accepts an English answer key for choice questions', () => {
+  const preview = parseExamImportText(
+    ['1. [MCQ] Capital?', 'A) Cairo', 'B) Giza', 'Answer: B'].join('\n'),
+    'MCQ',
+  );
+
+  assert.deepEqual(
+    preview.questions[0].options.map((option) => [option.text, option.isCorrect]),
+    [
+      ['Cairo', false],
+      ['Giza', true],
+    ],
+  );
+  assert.deepEqual(preview.warnings, []);
 });

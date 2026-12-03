@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, FileUp, Plus, Trash2 } from 'lucide-react';
 import { ApiError, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, api } from '../../lib/api';
+import { extractTextLocally, needsClientExtraction } from '../../lib/ocr';
 import { Alert, Button, Field, Modal, Select, Spinner, TextArea, TextInput } from '../ui';
 
 type QuestionType = 'MCQ' | 'TRUE_FALSE' | 'MULTIPLE_SELECT' | 'SHORT_ANSWER';
@@ -152,6 +153,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
   const [issues, setIssues] = useState<PreviewIssue[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [previewStage, setPreviewStage] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -161,6 +163,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
     setRows([]);
     setWarnings([]);
     setIssues([]);
+    setPreviewStage('');
     setError('');
   }, [open, examId]);
 
@@ -264,27 +267,46 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
 
   async function handlePreview() {
     if (!file) {
-      setError('اختر ملف PDF أو DOCX أولاً');
+      setError('اختر ملف PDF أو Word أو صورة أولاً');
       return;
     }
     setPreviewLoading(true);
     setError('');
     setIssues([]);
     setWarnings([]);
+    setPreviewStage('جارٍ فتح الملف…');
     try {
-      const mimeType = file.name.toLowerCase().endsWith('.docx') ? docxMime : file.type || 'application/octet-stream';
+      let source = file;
+      if (needsClientExtraction(file)) {
+        const extracted = await extractTextLocally(file, ({ message }) => setPreviewStage(message));
+        if (extracted.text.replace(/\s/g, '').length < 10) {
+          throw new Error('لم نتمكن من قراءة نص واضح من الملف. تأكد أن الصفحات واضحة أو أن الملف يحتوي على نص، ثم أعد المحاولة.');
+        }
+        setPreviewStage('تنظيم الأسئلة…');
+        source = new File([extracted.text], 'questions.txt', { type: 'text/plain;charset=utf-8' });
+      }
+      const mimeType = source.name.toLowerCase().endsWith('.docx')
+        ? docxMime
+        : source.type || 'application/octet-stream';
       const result = await api.uploadFile<PreviewResponse>(
         `/api/admin/exams/${examId}/questions/import/preview?type=${type}`,
-        file,
+        source,
         mimeType,
       );
       setRows((result.questions ?? []).map((row, index) => normalizeRow(row, index, row.row ?? index + 1)));
       setWarnings(result.warnings ?? []);
       setIssues(result.issues ?? []);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذّر معاينة الملف');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'تعذّر معاينة الملف',
+      );
     } finally {
       setPreviewLoading(false);
+      setPreviewStage('');
     }
   }
 
@@ -370,14 +392,14 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
 
         <div className="rounded-xl border border-slate-200 p-4">
           <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-            <Field label="ملف الأسئلة" hint="يدعم PDF و DOCX النصية. لا يدعم OCR للملفات الممسوحة.">
+            <Field label="ملف الأسئلة" hint="يدعم PDF و Word والصور وصفحات المسح الضوئي — يُقرأ النص تلقائيًا بالـ OCR ثم تراجعه قبل النشر.">
               <input
                 type="file"
-                accept=".pdf,.docx"
+                accept=".pdf,.docx,image/*"
                 onChange={(event) => {
                   const selected = event.target.files?.[0] ?? null;
                   setError('');
-                  if (selected && selected.size > MAX_UPLOAD_BYTES) {
+                  if (selected && !needsClientExtraction(selected) && selected.size > MAX_UPLOAD_BYTES) {
                     setFile(null);
                     event.target.value = '';
                     setError(`حجم الملف (${(selected.size / 1024 / 1024).toFixed(1)} ميجابايت) أكبر من الحد المسموح (${MAX_UPLOAD_LABEL}). اضغط الملف أو قسّمه ثم أعد المحاولة.`);
@@ -392,6 +414,9 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
               <FileUp className="h-4 w-4" /> معاينة
             </Button>
           </div>
+          {previewLoading && previewStage && (
+            <p className="mt-2 text-xs font-bold text-teal-dark">{previewStage}</p>
+          )}
           {file && <p className="mt-2 text-xs text-muted">الملف المحدد: <span className="font-bold text-slate-700">{file.name}</span></p>}
         </div>
 

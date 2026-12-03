@@ -114,6 +114,7 @@ export function createApp() {
       type: [
         'application/pdf',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'text/plain',
         'application/octet-stream',
       ],
       limit: config.maxUploadBytes,

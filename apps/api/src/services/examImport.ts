@@ -16,7 +16,7 @@ export type ExamImportPreview = {
   issues: ExamImportIssue[];
 };
 
-type OptionDraft = { text: string; isCorrect: boolean };
+type OptionDraft = { text: string; isCorrect: boolean; label: string };
 
 type QuestionDraft = {
   row: number;
@@ -38,12 +38,81 @@ const TYPE_TAGS: Record<string, QuestionType> = {
   SA: 'SHORT_ANSWER',
 };
 
-const QUESTION_START = /^(?:Q\s*:|(\d+)\s*[.)])\s*(.*)$/i;
-const OPTION_LINE = /^([A-Z])\s*[.)]\s*(.*)$/i;
-const ANSWER_LINE = /^A\s*:\s*(.*)$/i;
-const EXPLANATION_LINE = /^E\s*:\s*(.*)$/i;
-const POINTS_LINE = /^P\s*:\s*(.*)$/i;
+// Latin and Arabic option markers map to a position, so an answer key written as
+// "الإجابة: ب" or "Answer: B" can select the same option.
+const OPTION_MARKER = /^([A-Za-z]|[\u0621-\u064A])\s*[.)\u066B\-]\s*(.*)$/;
+const OPTION_ORDER = [
+  '\u0627', '\u0628', '\u062C', '\u062F', '\u0647', '\u0648', '\u0632', '\u062D',
+  '\u0637', '\u064A', '\u0643', '\u0644', '\u0645', '\u0646', '\u0633', '\u0639',
+  '\u0641', '\u0635', '\u0642', '\u0631', '\u0634', '\u062A', '\u062B', '\u062E',
+  '\u0630', '\u0636', '\u0638', '\u063A',
+];
+
+const QUESTION_START = /^(?:Q\s*:|(?:\u0633|\u0633\u0624\u0627\u0644)\s*(\d+)\s*[):.\u066B\-]?\s*|(\d+)\s*[.)\u066B\-])\s*(.*)$/i;
+const ANSWER_LINE = /^(?:A(?:nswer)?|\u0627\u0644\u0625\u062C\u0627\u0628\u0629|\u0627\u0644\u0627\u062C\u0627\u0628\u0629|\u0627\u0644\u062C\u0648\u0627\u0628|\u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0627\u0644\u0635\u062D\u064A\u062D\u0629|\u0627\u0644\u0627\u062C\u0627\u0628\u0629 \u0627\u0644\u0635\u062D\u064A\u062D\u0629)\s*[:\uFF1A]\s*(.*)$/i;
+const EXPLANATION_LINE = /^(?:E(?:xplanation)?|\u0627\u0644\u062A\u0641\u0633\u064A\u0631|\u0627\u0644\u0634\u0631\u062D)\s*[:\uFF1A]\s*(.*)$/i;
+const POINTS_LINE = /^(?:P(?:oints)?|\u0627\u0644\u0646\u0642\u0627\u0637|\u0627\u0644\u062F\u0631\u062C\u0627\u062A)\s*[:\uFF1A]\s*(.*)$/i;
 const TYPE_TAG = /^\[(MCQ|TF|MS|SA)\]\s*(.*)$/i;
+
+const ARABIC_DIGITS = '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669';
+
+/** Convert Arabic-Indic digits and unify the colons OCR often produces. */
+function normalizeOcrLine(value: string): string {
+  return value
+    .replace(/[\u0660-\u0669]/g, (digit) => String(ARABIC_DIGITS.indexOf(digit)))
+    .replace(/\uFF1A/g, ':')
+    .replace(/\u200F|\u200E/g, '');
+}
+
+/** Normalise an option marker so Latin and Arabic keys compare equal. */
+function optionPosition(label: string): number | null {
+  const marker = label.trim();
+  if (!marker) return null;
+  if (/^[A-Za-z]$/.test(marker)) return marker.toUpperCase().charCodeAt(0) - 65;
+  const normalized = marker.replace(/[\u0623\u0625\u0622]/g, '\u0627').replace(/\u0629/g, '\u0647');
+  const index = OPTION_ORDER.indexOf(normalized);
+  return index === -1 ? null : index;
+}
+
+/**
+ * OCR and Word documents often place the options on one line:
+ * "1. ما عاصمة مصر؟ أ) القاهرة ب) الجيزة". Split those into separate lines so the
+ * regular option parser sees them.
+ */
+function splitInlineOptions(line: string): string[] {
+  const marker = /(?:^|\s)([A-Za-z]|[\u0621-\u064A])\s*[)\-\u066B]\s+/g;
+  const starts: number[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = marker.exec(line)) !== null) {
+    starts.push(match.index + match[0].indexOf(match[1]));
+  }
+  if (starts.length < 2) return [line];
+  const parts: string[] = [];
+  const head = line.slice(0, starts[0]).trim();
+  if (head) parts.push(head);
+  starts.forEach((start, index) => {
+    const end = starts[index + 1] ?? line.length;
+    parts.push(line.slice(start, end).trim());
+  });
+  return parts;
+}
+
+function expandLine(rawLine: string): string[] {
+  return splitInlineOptions(normalizeOcrLine(rawLine));
+}
+
+/** Read "ب" / "B" / "A, C" as option keys; anything longer is free text. */
+function answerKeys(value: string): number[] {
+  const tokens = value
+    .split(/[\s,\u060C\u061B\/\u0648+]+/)
+    .map((token) => token.replace(/[.)\-\u066B]/g, '').trim())
+    .filter((token) => token.length > 0);
+  if (tokens.length === 0) return [];
+  if (!tokens.every((token) => /^[A-Za-z\u0621-\u064A]$/.test(token))) return [];
+  return tokens
+    .map((token) => optionPosition(token))
+    .filter((position): position is number => position !== null);
+}
 
 export function parseTrueFalseAnswer(value: string): 'صح' | 'خطأ' | null {
   const normalized = value.trim().toLowerCase();
@@ -81,13 +150,13 @@ function finishDraft(
   questions: ExamImportQuestion[],
   issues: ExamImportIssue[],
 ): void {
-  const options: OptionDraft[] =
+  const options: Array<{ text: string; isCorrect: boolean }> =
     draft.type === 'TRUE_FALSE'
       ? [
           { text: 'صح', isCorrect: draft.trueFalseAnswer === 'صح' },
           { text: 'خطأ', isCorrect: draft.trueFalseAnswer === 'خطأ' },
         ]
-      : draft.options;
+      : draft.options.map((option) => ({ text: option.text, isCorrect: option.isCorrect }));
 
   const candidate: Record<string, unknown> = {
     type: draft.type,
@@ -130,72 +199,103 @@ export function parseExamImportText(text: string, defaultType: QuestionType): Ex
   let startedRows = 0;
 
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#') || line.startsWith('//')) continue;
+    for (const expanded of expandLine(rawLine)) {
+      const line = expanded.trim();
+      if (!line || line.startsWith('#') || line.startsWith('//')) continue;
 
-    const questionStart = QUESTION_START.exec(line);
-    if (questionStart) {
-      if (draft) finishDraft(draft, preview.questions, preview.issues);
-      const row = questionStart[1] ? Number(questionStart[1]) : lastRow + 1;
-      lastRow = row;
-      draft = startDraft(questionStart[2], defaultType, row, startedRows);
-      startedRows += 1;
-      continue;
-    }
+      const questionStart = QUESTION_START.exec(line);
+      if (questionStart) {
+        if (draft) finishDraft(draft, preview.questions, preview.issues);
+        const ordinal = questionStart[1] ?? questionStart[2];
+        const row = ordinal ? Number(ordinal) : lastRow + 1;
+        lastRow = row;
+        draft = startDraft(questionStart[3], defaultType, row, startedRows);
+        startedRows += 1;
+        continue;
+      }
 
-    if (!draft) continue;
+      if (!draft) continue;
 
-    const option = OPTION_LINE.exec(line);
-    if (option) {
-      if (draft.type === 'TRUE_FALSE') {
-        preview.warnings.push({
-          row: draft.row,
-          message: `سؤال صح/خطأ: تم تجاهل الخيار ${option[1]})؛ الخياران: صح / خطأ تُنشأ تلقائيًا`,
+      const option = OPTION_MARKER.exec(line);
+      if (option) {
+        if (draft.type === 'TRUE_FALSE') {
+          preview.warnings.push({
+            row: draft.row,
+            message: `سؤال صح/خطأ: تم تجاهل الخيار ${option[1]})؛ الخياران: صح / خطأ تُنشأ تلقائيًا`,
+          });
+          continue;
+        }
+        const value = option[2].trim();
+        draft.options.push({
+          text: value.replace(/\*\s*$/, '').trim(),
+          isCorrect: value.endsWith('*'),
+          label: option[1],
         });
         continue;
       }
-      const value = option[2].trim();
-      draft.options.push({
-        text: value.replace(/\*\s*$/, '').trim(),
-        isCorrect: value.endsWith('*'),
-      });
-      continue;
-    }
 
-    const answer = ANSWER_LINE.exec(line);
-    if (answer) {
-      const value = answer[1].trim();
-      if (draft.type === 'TRUE_FALSE') {
-        const parsed = parseTrueFalseAnswer(value);
-        if (parsed) draft.trueFalseAnswer = parsed;
-        else {
-          preview.warnings.push({
-            row: draft.row,
-            message: `قيمة الإجابة "${value}" غير مفهومة؛ استخدم A: True أو A: False`,
-          });
+      const answer = ANSWER_LINE.exec(line);
+      if (answer) {
+        const value = answer[1].trim();
+        if (draft.type === 'TRUE_FALSE') {
+          const parsed = parseTrueFalseAnswer(value);
+          if (parsed) draft.trueFalseAnswer = parsed;
+          else {
+            preview.warnings.push({
+              row: draft.row,
+              message: `قيمة الإجابة "${value}" غير مفهومة؛ استخدم A: True أو A: False`,
+            });
+          }
+        } else if (draft.type === 'SHORT_ANSWER') {
+          draft.expectedAnswer = value;
+        } else {
+          // The source paper usually prints an answer key ("الإجابة: ب"); apply it
+          // to the matching option instead of asking the teacher to redo it.
+          const positions = answerKeys(value);
+          const resolved: number[] = [];
+          for (const position of positions) {
+            const byLabel = draft.options.findIndex((item) => optionPosition(item.label) === position);
+            if (byLabel !== -1) resolved.push(byLabel);
+            else if (position >= 0 && position < draft.options.length) resolved.push(position);
+          }
+          if (resolved.length > 0) {
+            draft.options.forEach((item, index) => {
+              item.isCorrect = resolved.includes(index);
+            });
+          } else if (/^[\u0621-\u064A]$/.test(value)) {
+            preview.warnings.push({
+              row: draft.row,
+              message: `الإجابة "${value}" لا تطابق أي خيار مضاف`,
+            });
+          } else {
+            preview.warnings.push({
+              row: draft.row,
+              message: 'A: تُستخدم لإجابة صح/خطأ أو الإجابة النموذجية فقط؛ حدد الصحيح بعلامة *',
+            });
+          }
         }
-      } else if (draft.type === 'SHORT_ANSWER') {
-        draft.expectedAnswer = value;
-      } else {
-        preview.warnings.push({
-          row: draft.row,
-          message: 'A: تُستخدم لإجابة صح/خطأ أو الإجابة النموذجية فقط؛ حدد الصحيح بعلامة *',
-        });
+        continue;
       }
-      continue;
-    }
 
-    const explanation = EXPLANATION_LINE.exec(line);
-    if (explanation) {
-      draft.explanation = explanation[1].trim();
-      continue;
-    }
+      const explanation = EXPLANATION_LINE.exec(line);
+      if (explanation) {
+        draft.explanation = explanation[1].trim();
+        continue;
+      }
 
-    const points = POINTS_LINE.exec(line);
-    if (points) {
-      const value = points[1].trim();
-      if (/^\d+$/.test(value)) draft.points = Number(value);
-      else if (value) draft.invalidPointsValue = value;
+      const points = POINTS_LINE.exec(line);
+      if (points) {
+        const value = points[1].trim();
+        if (/^\d+$/.test(value)) draft.points = Number(value);
+        else if (value) draft.invalidPointsValue = value;
+        continue;
+      }
+
+      // A wrapped prompt line (OCR breaks long questions) continues the question
+      // until the first option appears.
+      if (draft.options.length === 0 && draft.prompt.length < 900) {
+        draft.prompt = `${draft.prompt} ${line}`.trim();
+      }
     }
   }
 
@@ -203,7 +303,7 @@ export function parseExamImportText(text: string, defaultType: QuestionType): Ex
   if (preview.questions.length === 0 && preview.issues.length === 0) {
     preview.warnings.push({
       row: 0,
-      message: 'لم يتم العثور على سؤال؛ ابدأ السؤال بـ Q: أو رقم ثم نقطة مثل 1.',
+      message: 'لم يتم العثور على سؤال؛ ابدأ السؤال برقم مثل 1. أو 1- أو Q: أو س1:',
     });
   }
   return preview;

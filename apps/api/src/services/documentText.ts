@@ -61,5 +61,11 @@ export async function extractDocumentText(fileName: string, bytes: Buffer): Prom
     }
   }
 
-  throw badRequest('الملف يجب أن يكون PDF أو DOCX');
+  if (extension === '.txt' || extension === '.md') {
+    const text = bytes.toString('utf8').replace(/^\uFEFF/, '');
+    if (!text.trim()) throw badRequest('الملف لا يحتوي على نص');
+    return text;
+  }
+
+  throw badRequest('الملف يجب أن يكون PDF أو DOCX أو صورة يتم قراءتها بالـ OCR');
 }

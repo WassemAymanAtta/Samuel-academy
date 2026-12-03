@@ -299,8 +299,7 @@ describe('Exam import preview and template endpoints', { concurrency: false }, (
     assert.match(response.text, /\[TF\]/);
   });
 
-  it('rejects an unknown question type', async () => {
-    const f = await fixtures();
+  it('rejects an unknown question type', async () => {    const f = await fixtures();
     const adminToken = await login(f.admin.email, 'Admin@12345');
 
     const template = await request(app).get(templatePath(f.exam.id, '?type=BOGUS')).set(authHeaders(adminToken));
@@ -311,5 +310,20 @@ describe('Exam import preview and template endpoints', { concurrency: false }, (
       .set({ ...authHeaders(adminToken), 'Content-Type': 'application/pdf' })
       .send(pdfWithText(['1. [MCQ] Capital?', 'A) Cairo*', 'B) Giza']));
     assert.equal(preview.status, 400);
+  });
+
+  it('accepts text produced by client-side OCR', async () => {
+    const f = await fixtures();
+    const adminToken = await login(f.admin.email, 'Admin@12345');
+
+    const response = await request(app)
+      .post(previewPath(f.exam.id, '?fileName=ocr.txt&type=MCQ'))
+      .set({ ...authHeaders(adminToken), 'Content-Type': 'text/plain; charset=utf-8' })
+      .send(Buffer.from('1. [MCQ] ما عاصمة مصر؟\nأ) القاهرة\nب) الجيزة\nالإجابة: أ', 'utf8'));
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.questions.length, 1);
+    assert.equal(response.body.questions[0].prompt, 'ما عاصمة مصر؟');
+    assert.equal(response.body.questions[0].options[0].isCorrect, true);
   });
 });
