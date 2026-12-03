@@ -123,7 +123,7 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
             <p className="code-ltr text-[10px] text-muted">{user?.email}</p>
           </div>
           <Link
-            to="/app/profile"
+            to={user?.role === 'ADMIN' ? '/admin/profile' : '/app/profile'}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-navy text-sm font-extrabold text-white transition hover:bg-navy-light"
             title="الملف الشخصي"
             aria-label="الملف الشخصي"
