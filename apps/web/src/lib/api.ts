@@ -11,6 +11,24 @@ export class ApiError extends Error {
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
 
+/**
+ * Serverless platforms reject request bodies above ~4.5 MB before the app runs.
+ * When the web app talks to the hosted API (VITE_API_URL set), keep uploads at
+ * 4 MB and explain the limit instead of showing a raw platform 413.
+ */
+export const MAX_UPLOAD_BYTES = BASE ? 4 * 1024 * 1024 : 20 * 1024 * 1024;
+export const MAX_UPLOAD_LABEL = BASE ? '4 ميجابايت' : '20 ميجابايت';
+
+export function assertUploadSize(file: File) {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new ApiError(
+      413,
+      `حجم الملف أكبر من الحد المسموح (${MAX_UPLOAD_LABEL}). اضغط الملف أو قسّمه ثم أعد المحاولة.`,
+      'FILE_TOO_LARGE',
+    );
+  }
+}
+
 // Per-tab token: logging in on another tab must not sign this one into a different account.
 let authToken: string | null = null;
 let unauthorizedHandler: ((message?: string) => void) | null = null;
@@ -62,7 +80,18 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     const error = (payload as { error?: { message?: string; code?: string } })?.error;
-    const message = error?.message ?? 'حدث خطأ، حاول مرة أخرى';
+    let message = error?.message;
+    if (!message) {
+      if (response.status === 413) {
+        message = 'حجم الملف أكبر من الحد المسموح على النسخة السحابية (4 ميجابايت). اضغط الملف أو قسّمه ثم أعد المحاولة.';
+      } else if (response.status === 401) {
+        message = 'انتهت الجلسة، سجّل الدخول مرة أخرى.';
+      } else if (response.status >= 500) {
+        message = 'تعذّر إكمال الطلب بسبب خطأ في الخادم، حاول مرة أخرى.';
+      } else {
+        message = 'حدث خطأ، حاول مرة أخرى.';
+      }
+    }
     if (response.status === 401) unauthorizedHandler?.(message);
     throw new ApiError(response.status, message, error?.code ?? 'UNKNOWN', payload);
   }

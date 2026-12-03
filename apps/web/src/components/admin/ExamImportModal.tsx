@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, FileUp, Plus, Trash2 } from 'lucide-react';
-import { ApiError, api } from '../../lib/api';
+import { ApiError, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, api } from '../../lib/api';
 import { Alert, Button, Field, Modal, Select, Spinner, TextArea, TextInput } from '../ui';
 
 type QuestionType = 'MCQ' | 'TRUE_FALSE' | 'MULTIPLE_SELECT' | 'SHORT_ANSWER';
@@ -374,7 +374,17 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
               <input
                 type="file"
                 accept=".pdf,.docx"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                onChange={(event) => {
+                  const selected = event.target.files?.[0] ?? null;
+                  setError('');
+                  if (selected && selected.size > MAX_UPLOAD_BYTES) {
+                    setFile(null);
+                    event.target.value = '';
+                    setError(`حجم الملف (${(selected.size / 1024 / 1024).toFixed(1)} ميجابايت) أكبر من الحد المسموح (${MAX_UPLOAD_LABEL}). اضغط الملف أو قسّمه ثم أعد المحاولة.`);
+                    return;
+                  }
+                  setFile(selected);
+                }}
                 className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink file:ml-3 file:rounded-lg file:border-0 file:bg-teal-light file:px-3 file:py-2 file:text-xs file:font-bold file:text-teal-dark"
               />
             </Field>

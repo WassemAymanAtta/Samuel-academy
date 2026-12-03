@@ -185,11 +185,16 @@ const templatePath = (examId: string, query = '') =>
   `/api/admin/exams/${examId}/questions/import/template${query}`;
 
 describe('Document text extraction runtime safety', { concurrency: false }, () => {
-  it('loads DOCX text without a browser DOMMatrix global', async () => {
-    assert.equal(typeof (globalThis as { DOMMatrix?: unknown }).DOMMatrix, 'undefined');
-    const text = await extractDocumentText('questions.docx', docxWithParagraphs(['A: True']));
-    assert.match(text, /A: True/);
-    assert.equal(typeof (globalThis as { DOMMatrix?: unknown }).DOMMatrix, 'undefined');
+  it('extracts DOCX text without relying on a browser DOMMatrix global', async () => {
+    const target = globalThis as { DOMMatrix?: unknown };
+    const original = target.DOMMatrix;
+    target.DOMMatrix = undefined;
+    try {
+      const text = await extractDocumentText('questions.docx', docxWithParagraphs(['A: True']));
+      assert.match(text, /A: True/);
+    } finally {
+      target.DOMMatrix = original;
+    }
   });
 
   it('loads PDF text only when a PDF is parsed', async () => {

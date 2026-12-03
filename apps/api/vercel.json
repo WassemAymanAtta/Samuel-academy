@@ -1,5 +1,10 @@
 {
   "rewrites": [
     { "source": "/(.*)", "destination": "/api/index" }
-  ]
+  ],
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "{../../node_modules/unpdf/**,node_modules/unpdf/**}"
+    }
+  }
 }

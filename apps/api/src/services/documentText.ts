@@ -2,25 +2,25 @@ import path from 'node:path';
 import mammoth from 'mammoth';
 import { badRequest } from '../lib/errors';
 
-type PdfParseModule = typeof import('pdf-parse');
-let pdfParseModulePromise: Promise<PdfParseModule> | undefined;
-
 /**
- * Vercel bundles this API as CommonJS. A static `pdf-parse` import resolves to
- * the package's CJS entry, which eagerly executes browser canvas code and throws
- * `ReferenceError: DOMMatrix is not defined` before any route can run. Resolve
- * the package's ESM entry with a runtime-native `import()` only when a PDF is
- * actually parsed; `require.resolve` stays as a bundler dependency hint and does
- * not execute the module.
+ * Vercel bundles this API as CommonJS, and its runtime refuses `require()` of an
+ * ES module (ERR_REQUIRE_ESM). TypeScript also rewrites a plain `import()` into
+ * `require()` in CommonJS output, so the only reliable way to load the ESM
+ * `unpdf` package is an untraceable native dynamic import, resolved at runtime
+ * from the files shipped by `includeFiles` in vercel.json.
  */
-function loadPdfParse(): Promise<PdfParseModule> {
-  if (!pdfParseModulePromise) {
-    void require.resolve('pdf-parse');
-    pdfParseModulePromise = new Function('specifier', 'return import(specifier)')(
-      'pdf-parse',
-    ) as Promise<PdfParseModule>;
+type UnpdfModule = {
+  getDocumentProxy(data: Uint8Array): Promise<unknown>;
+  extractText(pdf: unknown, options?: { mergePages?: boolean }): Promise<{ text: string | string[] }>;
+};
+
+let unpdfPromise: Promise<UnpdfModule> | undefined;
+
+function loadUnpdf(): Promise<UnpdfModule> {
+  if (!unpdfPromise) {
+    unpdfPromise = new Function('specifier', 'return import(specifier)')('unpdf') as Promise<UnpdfModule>;
   }
-  return pdfParseModulePromise;
+  return unpdfPromise;
 }
 
 const PDF_MAGIC = Buffer.from('%PDF-', 'ascii');
@@ -40,16 +40,14 @@ export async function extractDocumentText(fileName: string, bytes: Buffer): Prom
   if (extension === '.pdf') {
     if (!startsWithMagic(bytes, PDF_MAGIC)) throw badRequest('ملف PDF غير صالح');
 
-    let parser: import('pdf-parse').PDFParse | undefined;
     try {
-      const { PDFParse } = await loadPdfParse();
-      parser = new PDFParse({ data: bytes });
-      const result = await parser.getText({ pageJoiner: '\n' });
-      return result.text;
-    } catch {
+      const { getDocumentProxy, extractText } = await loadUnpdf();
+      const pdf = await getDocumentProxy(new Uint8Array(bytes));
+      const result = await extractText(pdf, { mergePages: true });
+      return Array.isArray(result.text) ? result.text.join('\n') : result.text;
+    } catch (error) {
+      console.error('pdf_text_extraction_failed', error);
       throw badRequest('تعذّر قراءة نص ملف PDF');
-    } finally {
-      await parser?.destroy().catch(() => undefined);
     }
   }
 
