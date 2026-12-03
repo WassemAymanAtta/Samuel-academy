@@ -54,6 +54,17 @@ const changePasswordSchema = z
     }
   });
 
+const updateProfileSchema = z
+  .object({
+    name: z.string().trim().min(2, 'الاسم قصير جداً').max(80).optional(),
+    phone: z.string().trim().max(30).optional().nullable(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.name === undefined && data.phone === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['name'], message: 'لا يمكن تحديث الحقول بدون تغيير' });
+    }
+  });
+
 function hashEmail(email: string) {
   return createHash('sha256').update(email.toLowerCase()).digest('hex').slice(0, 16);
 }
@@ -185,6 +196,24 @@ authRouter.post(
     securityEvent('password_changed', req, { userId: updated.id, ipHash: ipHash(req) });
     setAuthCookie(res, token);
     res.json({ ok: true, user: publicUser(updated), token });
+  }),
+);
+
+authRouter.patch(
+  '/me',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const data = updateProfileSchema.parse(req.body);
+    const user = req.user!;
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.phone !== undefined ? { phone: data.phone } : {}),
+      },
+    });
+    securityEvent('profile_updated', req, { userId: updated.id, ipHash: ipHash(req) });
+    res.json({ user: publicUser(updated) });
   }),
 );
 

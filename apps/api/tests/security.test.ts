@@ -680,4 +680,16 @@ describe('Security regressions', { concurrency: false }, () => {
       .send({ currentPassword: 'Student@12345', newPassword: 'student', confirmPassword: 'student' });
     assert.equal(weak.status, 400);
   });
+
+  it('updates the student profile name and phone', async () => {
+    const f = await fixtures();
+    const agent = request.agent(app);
+    const loginResponse = await agent.post('/api/auth/login').send({ email: f.student.email, password: 'Student@12345' });
+    assert.equal(loginResponse.status, 200);
+    const token = loginResponse.body.token as string;
+    const updated = await agent.patch('/api/auth/me').set(authHeaders(token)).send({ name: 'Student Updated', phone: '01012345678' });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.user.name, 'Student Updated');
+    assert.equal(updated.body.user.phone, '01012345678');
+  });
 });
