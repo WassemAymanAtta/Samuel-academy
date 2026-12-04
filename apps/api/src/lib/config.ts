@@ -117,15 +117,15 @@ const paymentDetails = {
 };
 
 // Optional AI provider used to fill answer keys for imported papers that have
-// no answers. Any OpenAI-compatible endpoint works; a Gemini key (AIza…) is
-// routed to Google's OpenAI-compatible URL automatically.
+// no answers. Any OpenAI-compatible endpoint works; a Gemini key (AIza… or the
+// newer AQ.… format) is routed to Google's OpenAI-compatible URL automatically.
 const aiApiKey = (process.env.AI_API_KEY ?? '').trim();
-const aiIsGeminiKey = aiApiKey.startsWith('AIza');
+const aiIsGeminiKey = /^(?:AIza|AQ\.)/.test(aiApiKey);
 const aiBaseUrl = (
   process.env.AI_BASE_URL ??
   (aiIsGeminiKey ? 'https://generativelanguage.googleapis.com/v1beta/openai' : 'https://api.openai.com/v1')
 ).replace(/\/+$/, '');
-const aiModel = process.env.AI_MODEL ?? (aiIsGeminiKey ? 'gemini-2.0-flash' : 'gpt-4o-mini');
+const aiModel = process.env.AI_MODEL ?? (aiIsGeminiKey ? 'gemini-3.5-flash' : 'gpt-4o-mini');
 
 export const config = {
   port: Number(process.env.PORT ?? 4000),
