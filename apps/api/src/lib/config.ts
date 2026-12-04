@@ -1,4 +1,4 @@
-import dotenv from 'dotenv';
+﻿import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -117,15 +117,18 @@ const paymentDetails = {
 };
 
 // Optional AI provider used to fill answer keys for imported papers that have
-// no answers. Any OpenAI-compatible endpoint works; a Gemini key (AIza… or the
-// newer AQ.… format) is routed to Google's OpenAI-compatible URL automatically.
-const aiApiKey = (process.env.AI_API_KEY ?? '').trim();
-const aiIsGeminiKey = /^(?:AIza|AQ\.)/.test(aiApiKey);
+// no answers. Any OpenAI-compatible endpoint works; a Gemini key (AIzaâ€¦ or the
+// newer AQ.â€¦ format) is routed to Google's OpenAI-compatible URL automatically.
+// AI_PROVIDER=openai|gemini forces a provider when both keys exist.
+const aiApiKey = (process.env.AI_API_KEY ?? process.env.OPENAI_API_KEY ?? '').trim();
+const aiProvider = (process.env.AI_PROVIDER ?? '').trim().toLowerCase();
+const aiIsGeminiKey =
+  aiProvider === 'gemini' || (aiProvider !== 'openai' && /^(?:AIza|AQ\.)/.test(aiApiKey));
 const aiBaseUrl = (
   process.env.AI_BASE_URL ??
   (aiIsGeminiKey ? 'https://generativelanguage.googleapis.com/v1beta/openai' : 'https://api.openai.com/v1')
 ).replace(/\/+$/, '');
-const aiModel = process.env.AI_MODEL ?? (aiIsGeminiKey ? 'gemini-3.5-flash' : 'gpt-4o-mini');
+const aiModel = process.env.AI_MODEL ?? (aiIsGeminiKey ? 'gemini-3.5-flash-lite' : 'gpt-5.4-nano');
 
 export const config = {
   port: Number(process.env.PORT ?? 4000),
@@ -150,3 +153,4 @@ export const config = {
   maxMediaBytes,
   ai: { apiKey: aiApiKey, baseUrl: aiBaseUrl, model: aiModel },
 };
+

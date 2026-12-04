@@ -137,46 +137,70 @@ function buildPrompt(questions: SolverQuestion[], offset: number) {
 }
 
 async function requestBatch(questions: SolverQuestion[], offset: number): Promise<SolverSuggestion[]> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const response = await fetch(`${config.ai.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.ai.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.ai.model,
-        temperature: 0.1,
-        messages: [
-          { role: 'system', content: 'You are an exam answer-key generator. Return only valid JSON.' },
-          { role: 'user', content: buildPrompt(questions, offset) },
-        ],
-      }),
-      signal: controller.signal,
-    });
+  const body = JSON.stringify({
+    model: config.ai.model,
+    temperature: 0.1,
+    messages: [
+      { role: 'system', content: 'You are an exam answer-key generator. Return only valid JSON.' },
+      { role: 'user', content: buildPrompt(questions, offset) },
+    ],
+  });
 
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '');
-      console.error('ai_solver_request_failed', response.status, detail.slice(0, 500));
+  let lastDetail = '';
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${config.ai.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${config.ai.apiKey}`,
+        },
+        body,
+        signal: controller.signal,
+      });
+
+      if (response.ok) {
+        const payload = (await response.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const content = payload.choices?.[0]?.message?.content;
+        if (!content) throw new Error('AI provider returned an empty answer');
+
+        return parseSuggestions(content).map((item, fallbackIndex) => ({
+          index: Number(item.index) || offset + fallbackIndex + 1,
+          answer: String(item.answer ?? ''),
+          explanation: typeof item.explanation === 'string' ? item.explanation : undefined,
+        }));
+      }
+
+      lastDetail = await response.text().catch(() => '');
+      console.error('ai_solver_request_failed', response.status, lastDetail.slice(0, 500));
+
+      // Busy or rate-limited providers usually recover on a second try.
+      if ((response.status === 429 || response.status >= 500) && attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+        continue;
+      }
+      if (response.status === 401 || response.status === 403) {
+        throw badRequest('مفتاح الذكاء الاصطناعي غير صالح أو لا يملك صلاحية الاستخدام. راجع المفتاح في إعدادات السيرفر.');
+      }
+      if (response.status === 429) {
+        throw badRequest('تم تجاوز حد استخدام مزوّد الذكاء الاصطناعي مؤقتًا. انتظر قليلًا ثم أعد المحاولة.');
+      }
+      if (response.status >= 500) {
+        throw badRequest('مزوّد الذكاء الاصطناعي مشغول الآن. أعد المحاولة بعد دقيقة.');
+      }
       throw new Error(`AI provider returned ${response.status}`);
+    } finally {
+      clearTimeout(timer);
     }
-
-    const payload = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const content = payload.choices?.[0]?.message?.content;
-    if (!content) throw new Error('AI provider returned an empty answer');
-
-    return parseSuggestions(content).map((item, fallbackIndex) => ({
-      index: Number(item.index) || offset + fallbackIndex + 1,
-      answer: String(item.answer ?? ''),
-      explanation: typeof item.explanation === 'string' ? item.explanation : undefined,
-    }));
-  } finally {
-    clearTimeout(timer);
   }
+
+  throw badRequest(
+    `تعذّر الاتصال بمزوّد الذكاء الاصطناعي. ${lastDetail ? 'حاول مرة أخرى بعد قليل.' : ''}`.trim(),
+  );
 }
 
 export async function solveQuestions(questions: SolverQuestion[]): Promise<SolverSuggestion[]> {
