@@ -32,7 +32,10 @@ export default function Exams() {
   const [examForm, setExamForm] = useState<{ form: ExamForm; id?: string } | null>(null);
   const [questionForm, setQuestionForm] = useState<{ form: QuestionForm; id?: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [importExamId, setImportExamId] = useState<string | null>(null);
+  const [importFile, setImportFile] = useState<File | null>(null);
   const [error, setError] = useState('');
+  const [examFile, setExamFile] = useState<File | null>(null);
 
   const exams = useQuery({ queryKey: queryKeys.adminExams, queryFn: () => api.get<{ exams: ExamRow[] }>('/api/admin/exams') });
   const detail = useQuery({
@@ -51,7 +54,7 @@ export default function Exams() {
   };
 
   const saveExam = useMutation({
-    mutationFn: ({ form, id }: { form: ExamForm; id?: string }) => {
+    mutationFn: ({ form, id }: { form: ExamForm; id?: string; file?: File | null }) => {
       const payload = {
         ...form,
         unitId: form.unitId || null,
@@ -60,9 +63,22 @@ export default function Exams() {
         timeLimitMinutes: form.timeLimitMinutes || null,
         maxAttempts: form.maxAttempts || null,
       };
-      return id ? api.put(`/api/admin/exams/${id}`, payload) : api.post('/api/admin/exams', payload);
+      return id
+        ? api.put<{ exam: { id: string } }>(`/api/admin/exams/${id}`, payload)
+        : api.post<{ exam: { id: string } }>('/api/admin/exams', payload);
     },
-    onSuccess: () => { invalidate(); setExamForm(null); setError(''); },
+    onSuccess: (data, variables) => {
+      invalidate();
+      setExamForm(null);
+      setError('');
+      const createdId = data?.exam?.id;
+      if (!variables.id && variables.file && createdId) {
+        setSelectedId(createdId);
+        setImportExamId(createdId);
+        setImportFile(variables.file);
+        setImportOpen(true);
+      }
+    },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر حفظ الاختبار'),
   });
 
@@ -81,6 +97,8 @@ export default function Exams() {
 
   function openExam(exam?: ExamRow) {
     setError('');
+    setImportFile(null);
+    setExamFile(null);
     setExamForm({
       id: exam?.id,
       form: exam ? {
@@ -147,7 +165,7 @@ export default function Exams() {
                   <p className="mt-1 text-xs text-muted">{selected.description ?? 'لا يوجد وصف'} · درجة النجاح {selected.passingScore}%</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="teal" onClick={() => setImportOpen(true)}><FileUp className="h-3.5 w-3.5" /> استيراد من ملف</Button>
+                  <Button size="sm" variant="teal" onClick={() => { setImportExamId(selected.id); setImportFile(null); setImportOpen(true); }}><FileUp className="h-3.5 w-3.5" /> استيراد من ملف</Button>
                   <Button size="sm" variant="outline" onClick={() => openExam(selected)}><Pencil className="h-3.5 w-3.5" /> تعديل</Button>
                   <Button size="sm" variant="danger" onClick={() => { if (confirm('حذف الاختبار وكل أسئلته؟')) removeExam.mutate(selected.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
                 </div>
@@ -181,7 +199,7 @@ export default function Exams() {
 
       <Modal open={!!examForm} onClose={() => setExamForm(null)} title={`${examForm?.id ? 'تعديل' : 'إنشاء'} اختبار`}>
         {examForm && (
-          <form onSubmit={(event) => { event.preventDefault(); saveExam.mutate(examForm); }} className="space-y-4">
+          <form onSubmit={(event) => { event.preventDefault(); saveExam.mutate({ ...examForm, file: examFile }); }} className="space-y-4">
             <Field label="عنوان الاختبار"><TextInput required value={examForm.form.title} onChange={(e) => setExamForm({ ...examForm, form: { ...examForm.form, title: e.target.value } })} /></Field>
             <Field label="الوصف"><TextArea rows={2} value={examForm.form.description} onChange={(e) => setExamForm({ ...examForm, form: { ...examForm.form, description: e.target.value } })} /></Field>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -194,16 +212,38 @@ export default function Exams() {
               <Field label="حد المحاولات" hint="0 أو فارغ = غير محدود"><TextInput type="number" min={0} value={examForm.form.maxAttempts} onChange={(e) => setExamForm({ ...examForm, form: { ...examForm.form, maxAttempts: Number(e.target.value) } })} /></Field>
               <label className="flex items-end gap-2 pb-2 text-sm font-bold"><input type="checkbox" className="h-4 w-4 accent-teal" checked={examForm.form.isPublished} onChange={(e) => setExamForm({ ...examForm, form: { ...examForm.form, isPublished: e.target.checked } })} /> منشور</label>
             </div>
+            {!examForm.id && (
+              <Field
+                label="ملف الأسئلة (اختياري)"
+                hint="ارفع PDF أو Word أو صورة، وسيقرأها الموقع وينظّم الأسئلة تلقائيًا — تراجعها قبل الاعتماد."
+              >
+                <input
+                  type="file"
+                  accept=".pdf,.docx,image/*"
+                  onChange={(event) => setExamFile(event.target.files?.[0] ?? null)}
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink file:ml-3 file:rounded-lg file:border-0 file:bg-teal-light file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-teal-dark"
+                />
+                {examFile && (
+                  <p className="mt-2 text-xs text-muted">
+                    الملف المحدد: <span className="font-bold text-slate-700">{examFile.name}</span>
+                  </p>
+                )}
+              </Field>
+            )}
             <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setExamForm(null)}>إلغاء</Button><Button loading={saveExam.isPending}>حفظ</Button></div>
           </form>
         )}
       </Modal>
 
-      {selected && (
+      {importExamId && (
         <ExamImportModal
           open={importOpen}
-          examId={selected.id}
-          onClose={() => setImportOpen(false)}
+          examId={importExamId}
+          initialFile={importFile}
+          onClose={() => {
+            setImportOpen(false);
+            setImportFile(null);
+          }}
           onImported={invalidate}
         />
       )}

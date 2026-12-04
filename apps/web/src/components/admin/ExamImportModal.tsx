@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Download, FileUp, Plus, Trash2, Wand2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { FileUp, Plus, Trash2, Wand2 } from 'lucide-react';
 import { ApiError, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, api } from '../../lib/api';
 import { extractTextLocally, needsClientExtraction } from '../../lib/ocr';
-import { Alert, Button, Field, Modal, Select, Spinner, TextArea, TextInput } from '../ui';
+import { Alert, Button, Field, Modal, Select, TextArea, TextInput } from '../ui';
 
 type QuestionType = 'MCQ' | 'TRUE_FALSE' | 'MULTIPLE_SELECT' | 'SHORT_ANSWER';
 
@@ -59,6 +59,8 @@ interface Props {
   examId: string;
   onClose: () => void;
   onImported: () => void;
+  /** When supplied by the new-exam form, preview it as soon as the modal opens. */
+  initialFile?: File | null;
 }
 
 const typeLabels: Record<QuestionType, string> = {
@@ -140,20 +142,7 @@ function rowWarnings(warnings: PreviewWarning[], sourceRow: number) {
   return warnings.filter((warning) => warning.row === sourceRow);
 }
 
-function downloadText(name: string, text: string) {
-  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-export default function ExamImportModal({ open, examId, onClose, onImported }: Props) {
-  const [type, setType] = useState<QuestionType>('MCQ');
-  const [template, setTemplate] = useState('');
-  const [templateLoading, setTemplateLoading] = useState(false);
+export default function ExamImportModal({ open, examId, onClose, onImported, initialFile }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [warnings, setWarnings] = useState<PreviewWarning[]>([]);
@@ -164,40 +153,27 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
   const [solveNote, setSolveNote] = useState('');
   const [previewStage, setPreviewStage] = useState('');
   const [error, setError] = useState('');
+  const autoPreviewRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
-    setType('MCQ');
-    setFile(null);
+    autoPreviewRef.current = false;
+    setFile(initialFile ?? null);
     setRows([]);
     setWarnings([]);
     setIssues([]);
     setPreviewStage('');
     setSolveNote('');
     setError('');
-  }, [open, examId]);
+  }, [open, examId, initialFile]);
 
   useEffect(() => {
-    if (!open) return;
-    let active = true;
-    setTemplateLoading(true);
-    api
-      .get<string>(`/api/admin/exams/${examId}/questions/import/template?type=${type}`)
-      .then((text) => {
-        if (active) setTemplate(typeof text === 'string' ? text : String(text));
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof ApiError ? err.message : 'تعذّر تحميل القالب');
-      })
-      .finally(() => {
-        if (active) setTemplateLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [open, examId, type]);
+    if (!open || !initialFile || autoPreviewRef.current) return;
+    autoPreviewRef.current = true;
+    void handlePreview(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialFile]);
 
-  const templatePreview = useMemo(() => template.split(/\r?\n/).slice(0, 8).join('\n'), [template]);
   const hasBlockingIssues = issues.length > 0 || rows.length === 0;
 
   function clearReviewState() {
@@ -275,8 +251,9 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
     );
   }
 
-  async function handlePreview() {
-    if (!file) {
+  async function handlePreview(selectedFile?: File | null) {
+    const target = selectedFile ?? file;
+    if (!target) {
       setError('اختر ملف PDF أو Word أو صورة أولاً');
       return;
     }
@@ -286,9 +263,9 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
     setWarnings([]);
     setPreviewStage('جارٍ فتح الملف…');
     try {
-      let source = file;
-      if (needsClientExtraction(file)) {
-        const extracted = await extractTextLocally(file, ({ message }) => setPreviewStage(message));
+      let source = target;
+      if (needsClientExtraction(target)) {
+        const extracted = await extractTextLocally(target, ({ message }) => setPreviewStage(message));
         if (extracted.text.replace(/\s/g, '').length < 10) {
           throw new Error('لم نتمكن من قراءة نص واضح من الملف. تأكد أن الصفحات واضحة أو أن الملف يحتوي على نص، ثم أعد المحاولة.');
         }
@@ -299,13 +276,23 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
         ? docxMime
         : source.type || 'application/octet-stream';
       const result = await api.uploadFile<PreviewResponse>(
-        `/api/admin/exams/${examId}/questions/import/preview?type=${type}`,
+        `/api/admin/exams/${examId}/questions/import/preview?type=MCQ`,
         source,
         mimeType,
       );
-      setRows((result.questions ?? []).map((row, index) => normalizeRow(row, index, row.row ?? index + 1)));
+      const nextRows = (result.questions ?? []).map((row, index) =>
+        normalizeRow(row, index, row.row ?? index + 1),
+      );
+      setRows(nextRows);
       setWarnings(result.warnings ?? []);
       setIssues(result.issues ?? []);
+      // Ask the platform AI to fill the answers the paper did not include.
+      // Failures stay silent: the teacher still gets the parsed questions and can
+      // press the button manually once AI is configured.
+      if (nextRows.length > 0) {
+        setPreviewStage('يقترح الذكاء الاصطناعي الإجابات الناقصة…');
+        await solveRows(nextRows, true);
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -325,13 +312,19 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
       setError('لا توجد أسئلة لحلها');
       return;
     }
+    await solveRows(rows, false);
+  }
+
+  async function solveRows(input: ReviewRow[], silent: boolean) {
     setSolveLoading(true);
-    setError('');
-    setSolveNote('');
+    if (!silent) {
+      setError('');
+      setSolveNote('');
+    }
     try {
       const payload = {
         mode: 'missing' as const,
-        questions: rows.map((row, index) => ({
+        questions: input.map((row, index) => ({
           row: row.sourceRow,
           type: row.type,
           prompt: row.prompt,
@@ -356,11 +349,15 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
         ),
       );
       setIssues([]);
-      setSolveNote(
-        `اقترح الموقع إجابات لـ ${result.solved} سؤال. راجعها بنفسك قبل الاعتماد${result.unresolved.length > 0 ? `؛ ${result.unresolved.length} سؤال لم يتم حله` : ''}.`,
-      );
+      if (result.solved > 0) {
+        setSolveNote(
+          `اقترح الموقع إجابات لـ ${result.solved} سؤال. راجعها بنفسك قبل الاعتماد${result.unresolved.length > 0 ? `؛ ${result.unresolved.length} سؤال لم يتم حله` : ''}.`,
+        );
+      } else if (!silent) {
+        setSolveNote('كل الأسئلة تحتوي على إجابات بالفعل؛ لا حاجة للحل الآلي.');
+      }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذّر حل الأسئلة آليًا');
+      if (!silent) setError(err instanceof ApiError ? err.message : 'تعذّر حل الأسئلة آليًا');
     } finally {
       setSolveLoading(false);
     }
@@ -419,31 +416,10 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
       <div className="space-y-5">
         {error && <Alert kind="error">{error}</Alert>}
 
-        <div className="grid gap-4 md:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
-          <Field label="نوع الأسئلة الافتراضي">
-            <Select value={type} onChange={(event) => setType(event.target.value as QuestionType)}>
-              {Object.entries(typeLabels).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </Select>
-          </Field>
-          <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold text-slate-700">صيغة المثال</p>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => downloadText(`exam-import-${type}.txt`, template)}
-                disabled={!template || templateLoading}
-              >
-                <Download className="h-3.5 w-3.5" /> تنزيل القالب
-              </Button>
-            </div>
-            {templateLoading ? <Spinner label="جار تحميل القالب..." /> : (
-              <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-[11px] leading-5 text-slate-700" dir="ltr">{templatePreview}</pre>
-            )}
-          </div>
+        <div className="rounded-xl border border-teal-light bg-teal-light/40 p-3">
+          <p className="text-xs font-bold leading-relaxed text-teal-dark">
+            يقرأ الموقع ملفك (PDF أو Word أو صورة ممسوحة) وينظّم الأسئلة والإجابات بالذكاء الاصطناعي، ثم تراجع الأسئلة والإجابات بنفسك قبل الاعتماد — لن يُعتمد أي سؤال تلقائيًا.
+          </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 p-4">
@@ -466,7 +442,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported }: P
                 className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink file:ml-3 file:rounded-lg file:border-0 file:bg-teal-light file:px-3 file:py-2 file:text-xs file:font-bold file:text-teal-dark"
               />
             </Field>
-            <Button type="button" onClick={handlePreview} loading={previewLoading} disabled={!file}>
+            <Button type="button" onClick={() => void handlePreview()} loading={previewLoading} disabled={!file}>
               <FileUp className="h-4 w-4" /> معاينة
             </Button>
           </div>
