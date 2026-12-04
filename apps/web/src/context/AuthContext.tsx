@@ -15,6 +15,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
+  loginWithGoogle: (credential: string) => Promise<{ user: AuthUser; token?: string; pending?: boolean; message?: string }>;
   register: (input: { name: string; email: string; password: string; phone?: string }) => Promise<void>;
   logout: () => Promise<void>;
   changePassword: (input: { currentPassword: string; newPassword: string; confirmPassword: string }) => Promise<AuthUser>;
@@ -71,6 +72,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (data.token) setAuthToken(data.token);
         setUser(data.user);
         return data.user;
+      },
+      loginWithGoogle: async (credential) => {
+        const data = await api.post<{ user: AuthUser; token?: string; pending?: boolean; message?: string }>(
+          '/api/auth/google',
+          { credential },
+        );
+        if (data.token) {
+          queryClient.clear();
+          setAuthToken(data.token);
+          setUser(data.user);
+        }
+        return data;
       },
       register: async (input) => {
         // New accounts start as PENDING and do not receive a session until an admin approves them.

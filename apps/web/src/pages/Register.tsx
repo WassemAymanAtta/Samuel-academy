@@ -1,15 +1,18 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Logo';
+import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { Alert, Button, Card, Field, TextInput } from '../components/ui';
 import { errorMessage, useAuth } from '../context/AuthContext';
 
 export default function Register() {
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
+  const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [pending, setPending] = useState(false);
+  const [pendingMessage, setPendingMessage] = useState('');
 
   function update(key: keyof typeof form, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -22,6 +25,25 @@ export default function Register() {
     setLoading(true);
     try {
       await register({ name: form.name, email: form.email, password: form.password, phone: form.phone || undefined });
+      setPending(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function googleSignUp(credential: string) {
+    if (loading) return;
+    setError('');
+    setLoading(true);
+    try {
+      const result = await loginWithGoogle(credential);
+      if (result.token) {
+        navigate('/app', { replace: true });
+        return;
+      }
+      setPendingMessage(result.message ?? '');
       setPending(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -47,7 +69,11 @@ export default function Register() {
         {pending ? (
           <div className="mt-7 space-y-4">
             <Alert kind="success">
-              تم إنشاء حسابك بحالة <strong>Pending</strong>. يحتاج موافقة الإدارة قبل تسجيل الدخول واستخدام المنصة.
+              {pendingMessage || (
+                <>
+                  تم إنشاء حسابك بحالة <strong>Pending</strong>. يحتاج موافقة الإدارة قبل تسجيل الدخول واستخدام المنصة.
+                </>
+              )}
             </Alert>
             <p className="text-center text-sm text-muted">ستتمكن من الدخول فور اعتماد حسابك من لوحة الإدارة.</p>
             <Link to="/login" className="block"><Button className="w-full">العودة إلى تسجيل الدخول</Button></Link>
@@ -75,6 +101,7 @@ export default function Register() {
             <Button loading={loading} className="w-full">إنشاء الحساب</Button>
           </form>
         )}
+        {!pending && <GoogleAuthButton onCredential={(credential) => void googleSignUp(credential)} disabled={loading} />}
         <p className="mt-6 text-center text-sm text-muted">لديك حساب بالفعل؟ <Link to="/login" className="font-extrabold text-teal-dark hover:underline">سجّل الدخول</Link></p>
       </Card>
     </div>

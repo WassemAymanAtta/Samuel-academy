@@ -84,7 +84,26 @@ export default function Students() {
                     <td className="p-4"><Badge tone="slate">{student._count.paymentRequests}</Badge></td>
                     <td className="p-4"><Badge tone="slate">{student._count.examAttempts}</Badge></td>
                     <td className="p-4"><Badge tone="navy">{student._count.lessonProgress}</Badge></td>
-                    <td className="p-4"><button onClick={() => { setSelectedId(student.id); setNotice(null); }} className="text-xs font-extrabold text-teal-dark hover:underline">التفاصيل</button></td>
+                    <td className="p-4">
+                      <div className="flex items-center justify-end gap-1">
+                        <button onClick={() => { setSelectedId(student.id); setNotice(null); }} className="rounded-lg px-2 py-1 text-xs font-extrabold text-teal-dark hover:bg-teal-light/60">التفاصيل</button>
+                        <button
+                          type="button"
+                          title="حذف الطالب"
+                          aria-label={`حذف ${student.name}`}
+                          disabled={remove.isPending && remove.variables === student.id}
+                          onClick={() => {
+                            const ok = window.confirm(
+                              `حذف حساب «${student.name}» نهائيًا؟\nسيتم حذف المدفوعات والصلاحيات والمحاولات والتقدم، ولن يمكن استرجاع الحساب.`,
+                            );
+                            if (ok) remove.mutate(student.id);
+                          }}
+                          className="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50 disabled:opacity-40"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

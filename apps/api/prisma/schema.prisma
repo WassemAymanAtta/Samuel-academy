@@ -54,6 +54,7 @@ model User {
   status          AccountStatus   @default(ACTIVE)
   sessionVersion  Int             @default(0)
   sessionDeviceId String?
+  googleSub      String?         @unique
   createdAt       DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   paymentRequests PaymentRequest[]

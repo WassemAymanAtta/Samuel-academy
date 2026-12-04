@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
 import { Logo } from '../components/Logo';
+import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { Alert, Button, Card, Field, TextInput } from '../components/ui';
 import { errorMessage, useAuth } from '../context/AuthContext';
 import { usePublicConfig } from '../hooks/usePublicConfig';
@@ -12,7 +13,7 @@ const demoAccounts = [
 ];
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const config = usePublicConfig();
   const showDemoAccounts = config.data?.demoMode === true;
   const navigate = useNavigate();
@@ -21,6 +22,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [error, setError] = useState(() => sessionStorage.getItem('sa_session_notice') ?? '');
+  const [info, setInfo] = useState('');
   const [loading, setLoading] = useState(false);
 
   const from = (location.state as { from?: string } | null)?.from;
@@ -29,11 +31,32 @@ export default function Login() {
     event.preventDefault();
     if (loading) return;
     setError('');
+    setInfo('');
     setLoading(true);
     try {
       const user = await login(email, password);
       sessionStorage.removeItem('sa_session_notice');
       navigate(from || (user.role === 'ADMIN' ? '/admin' : '/app'), { replace: true });
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function googleSignIn(credential: string) {
+    if (loading) return;
+    setError('');
+    setInfo('');
+    setLoading(true);
+    try {
+      const result = await loginWithGoogle(credential);
+      if (result.token && result.user) {
+        sessionStorage.removeItem('sa_session_notice');
+        navigate(from || (result.user.role === 'ADMIN' ? '/admin' : '/app'), { replace: true });
+        return;
+      }
+      setInfo(result.message ?? 'تم إنشاء حسابك بحالة Pending. سيتم تفعيله بعد موافقة الإدارة.');
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -79,6 +102,7 @@ export default function Login() {
         <p className="mt-1 text-sm text-muted">أدخل بيانات حسابك للمتابعة</p>
 
         {error && <div className="mt-5"><Alert kind="error">{error}</Alert></div>}
+        {info && <div className="mt-5"><Alert kind="info">{info}</Alert></div>}
 
         <form onSubmit={submit} className="mt-7 space-y-5">
           <Field label="البريد الإلكتروني">
@@ -98,6 +122,8 @@ export default function Login() {
           </Field>
           <Button type="submit" loading={loading} className="w-full">تسجيل الدخول <ArrowLeft className="h-4 w-4" /></Button>
         </form>
+
+        <GoogleAuthButton onCredential={(credential) => void googleSignIn(credential)} disabled={loading} />
 
         {showDemoAccounts && (
           <div className="mt-6 space-y-3 md:hidden">

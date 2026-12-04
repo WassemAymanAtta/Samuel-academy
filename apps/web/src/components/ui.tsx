@@ -75,10 +75,10 @@ export function ProgressBar({ value, className = '' }: { value: number; classNam
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
     <div>
-      <label>{label}</label>
+      <label className="mb-2">{label}</label>
       {children}
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
-      {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+      {hint && <p className="mt-1.5 text-xs leading-relaxed text-muted">{hint}</p>}
+      {error && <p className="mt-1.5 text-xs leading-relaxed text-rose-600">{error}</p>}
     </div>
   );
 }
@@ -110,16 +110,16 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4" onMouseDown={onClose}>
       <div
-        className={`max-h-[90vh] w-full overflow-y-auto rounded-2xl bg-surface p-6 shadow-lift ${wide ? 'max-w-3xl' : 'max-w-xl'}`}
+        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl bg-surface shadow-lift ${wide ? 'max-w-3xl' : 'max-w-xl'}`}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="mb-5 flex items-center justify-between gap-4">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
           <h2 className="text-lg font-extrabold text-ink">{title}</h2>
           <button onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-slate-100" aria-label="إغلاق">
             <X className="h-5 w-5" />
           </button>
         </div>
-        {children}
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
       </div>
     </div>
   );

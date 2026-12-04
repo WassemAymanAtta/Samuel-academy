@@ -152,5 +152,8 @@ export const config = {
   maxUploadBytes,
   maxMediaBytes,
   ai: { apiKey: aiApiKey, baseUrl: aiBaseUrl, model: aiModel },
+  // Google Identity Services client id (no secret is needed for the ID-token flow).
+  // When empty, the Google button is hidden and /auth/google refuses requests.
+  google: { clientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim() },
 };
 

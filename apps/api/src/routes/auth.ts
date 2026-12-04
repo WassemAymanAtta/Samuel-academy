@@ -1,5 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { Router } from 'express';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { Router, type Request, type Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { asyncHandler, badRequest, forbidden, unauthorized } from '../lib/errors';
@@ -8,6 +8,8 @@ import { prisma } from '../lib/prisma';
 import { config } from '../lib/config';
 import { ipHash, securityEvent } from '../lib/logging';
 import { recordFailedLogin } from '../lib/rateLimit';
+import { verifyGoogleCredential } from '../lib/googleAuth';
+import type { User } from '@prisma/client';
 
 export const authRouter = Router();
 
@@ -73,6 +75,38 @@ function publicUser(user: { id: string; name: string; email: string; role: strin
   return { id: user.id, name: user.name, email: user.email, role: user.role, phone: user.phone, status: user.status };
 }
 
+
+/**
+ * Issue a fresh session for an authenticated account. Every sign-in path
+ * (password or Google) must bump the version so an older token stops working.
+ */
+async function issueSession(req: Request, res: Response, user: User) {
+  // Device binding is preserved for Production and can be disabled explicitly
+  // on Staging while demo accounts are being tested.
+  const deviceId = deviceIdFrom(req);
+  if (config.sessionBindingEnabled) {
+    if (!deviceId) throw unauthorized('تعذّر تحديد الجهاز، حاول مرة أخرى');
+    if (user.sessionDeviceId && user.sessionDeviceId !== deviceId) {
+      throw forbidden('هذا الحساب مسجل الدخول من جهاز آخر. سجّل الخروج من الجهاز الأول أو تواصل مع الإدارة');
+    }
+  }
+  const boundDeviceId = config.sessionBindingEnabled ? deviceId! : null;
+
+  // Bump the server-side counter first, then mint a token for that version/device.
+  // A fresh login still invalidates the previous token, even when binding is off.
+  const fresh = await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: user.id },
+      data: { sessionVersion: { increment: 1 }, sessionDeviceId: boundDeviceId },
+    });
+    return tx.user.findUniqueOrThrow({ where: { id: user.id } });
+  });
+  const token = signToken(fresh, fresh.sessionVersion, boundDeviceId);
+  securityEvent('login_success', req, { userId: fresh.id, role: fresh.role, ipHash: ipHash(req) });
+  setAuthCookie(res, token);
+  return { fresh, token };
+}
+
 authRouter.post(
   '/register',
   asyncHandler(async (req, res) => {
@@ -122,29 +156,62 @@ authRouter.post(
       throw accountStatusError(user.status);
     }
 
-    // Device binding is preserved for Production and can be disabled explicitly
-    // on Staging while demo accounts are being tested.
-    const deviceId = deviceIdFrom(req);
-    if (config.sessionBindingEnabled) {
-      if (!deviceId) throw unauthorized('تعذّر تحديد الجهاز، حاول مرة أخرى');
-      if (user.sessionDeviceId && user.sessionDeviceId !== deviceId) {
-        throw forbidden('هذا الحساب مسجل الدخول من جهاز آخر. سجّل الخروج من الجهاز الأول أو تواصل مع الإدارة');
-      }
-    }
-    const boundDeviceId = config.sessionBindingEnabled ? deviceId! : null;
+    const { fresh, token } = await issueSession(req, res, user);
+    res.json({ user: publicUser(fresh), token });
+  }),
+);
 
-    // Bump the server-side counter first, then mint a token for that version/device.
-    // A fresh login still invalidates the previous token, even when binding is off.
-    const fresh = await prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: user.id },
-        data: { sessionVersion: { increment: 1 }, sessionDeviceId: boundDeviceId },
+
+const googleSchema = z.object({ credential: z.string().trim().min(20).max(8000) });
+
+authRouter.post(
+  '/google',
+  asyncHandler(async (req, res) => {
+    if (!config.google.clientId) throw badRequest('تسجيل الدخول بجوجل غير مُفعّل حاليًا');
+
+    const { credential } = googleSchema.parse(req.body);
+    const claims = await verifyGoogleCredential(credential, config.google.clientId);
+
+    let user =
+      (await prisma.user.findUnique({ where: { googleSub: claims.sub } })) ??
+      (await prisma.user.findUnique({ where: { email: claims.email } }));
+
+    if (user) {
+      if (user.googleSub && user.googleSub !== claims.sub) {
+        throw badRequest('هذا البريد مرتبط بحساب جوجل آخر');
+      }
+      if (user.email !== claims.email) {
+        // The Google account changed its email; keep the linked account intact.
+        throw badRequest('بريد حساب جوجل لا يطابق البريد المسجل');
+      }
+      if (!user.googleSub) {
+        user = await prisma.user.update({ where: { id: user.id }, data: { googleSub: claims.sub } });
+      }
+      if (user.status !== 'ACTIVE') {
+        securityEvent('login_failed', req, { reason: `status_${user.status}`, userId: user.id, ipHash: ipHash(req) });
+        throw accountStatusError(user.status);
+      }
+    } else {
+      // Google accounts still follow the same approval rule as normal sign-ups.
+      user = await prisma.user.create({
+        data: {
+          name: claims.name?.trim() || claims.email.split('@')[0],
+          email: claims.email,
+          // Random unusable password: the account can only sign in with Google.
+          passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 12),
+          status: 'PENDING',
+          googleSub: claims.sub,
+        },
       });
-      return tx.user.findUniqueOrThrow({ where: { id: user.id } });
-    });
-    const token = signToken(fresh, fresh.sessionVersion, boundDeviceId);
-    securityEvent('login_success', req, { userId: fresh.id, role: fresh.role, ipHash: ipHash(req) });
-    setAuthCookie(res, token);
+      securityEvent('register', req, { userId: user.id, provider: 'google', ipHash: ipHash(req) });
+      return res.status(201).json({
+        user: publicUser(user),
+        pending: true,
+        message: 'تم إنشاء حسابك بجوجل. سيتم تفعيله بعد موافقة الإدارة.',
+      });
+    }
+
+    const { fresh, token } = await issueSession(req, res, user);
     res.json({ user: publicUser(fresh), token });
   }),
 );
@@ -233,6 +300,7 @@ authRouter.get(
       paymentDetails: config.paymentDetails,
       maxUploadBytes: config.maxUploadBytes,
       maxMediaBytes: config.maxMediaBytes,
+      googleClientId: config.google.clientId,
     });
   }),
 );

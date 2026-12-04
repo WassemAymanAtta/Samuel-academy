@@ -6,6 +6,7 @@ export interface PublicConfig {
   paymentDetails: { instapay: string; ewallet: string };
   maxUploadBytes: number;
   maxMediaBytes: number;
+  googleClientId?: string;
 }
 
 /** Public, non-sensitive settings. Admin credentials are never sent to the browser. */
