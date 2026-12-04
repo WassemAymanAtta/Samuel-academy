@@ -212,6 +212,24 @@ adminRouter.get(
 );
 
 // ---------- Students ----------
+adminRouter.delete(
+  '/students/:id',
+  asyncHandler(async (req, res) => {
+    const student = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!student || student.role !== 'STUDENT') throw notFound('الطالب غير موجود');
+
+    // Everything the student owns (grants, payments, attempts, progress,
+    // notifications) is removed by the cascade rules on the User relations.
+    await prisma.user.delete({ where: { id: student.id } });
+    securityEvent('student_deleted', req, {
+      adminId: req.user!.id,
+      studentId: student.id,
+      email: student.email,
+    });
+    res.json({ ok: true });
+  }),
+);
+
 adminRouter.get(
   '/students',
   asyncHandler(async (req, res) => {
@@ -834,6 +852,73 @@ adminRouter.delete(
       return res.json({ product, archived: true });
     }
     await prisma.product.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
+  }),
+);
+
+// ---------- Discounts (promo codes) ----------
+const discountSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .min(2, 'كود الخصم قصير جدًا')
+      .max(30)
+      .regex(/^[A-Za-z0-9_-]+$/, 'الكود بالحروف الإنجليزية والأرقام فقط')
+      .transform((value) => value.toUpperCase()),
+    percent: z.number().int().min(1).max(90),
+    description: optionalText,
+    isActive: z.boolean().default(true),
+    startsAt: z.coerce.date().optional().nullable(),
+    expiresAt: z.coerce.date().optional().nullable(),
+    maxUses: z.number().int().min(1).max(100000).optional().nullable(),
+  })
+  .refine((data) => !data.startsAt || !data.expiresAt || data.expiresAt > data.startsAt, {
+    message: 'تاريخ الانتهاء يجب أن يكون بعد تاريخ البداية',
+    path: ['expiresAt'],
+  });
+
+adminRouter.get(
+  '/discounts',
+  asyncHandler(async (_req, res) => {
+    const discounts = await prisma.discount.findMany({
+      orderBy: [{ isActive: 'desc' }, { createdAt: 'desc' }],
+      include: { _count: { select: { payments: true } } },
+    });
+    res.json({ discounts });
+  }),
+);
+
+adminRouter.post(
+  '/discounts',
+  asyncHandler(async (req, res) => {
+    const data = discountSchema.parse(req.body);
+    const existing = await prisma.discount.findUnique({ where: { code: data.code } });
+    if (existing) throw badRequest('هذا الكود مستخدم بالفعل؛ اختر كودًا آخر');
+    const discount = await prisma.discount.create({ data });
+    res.status(201).json({ discount });
+  }),
+);
+
+adminRouter.put(
+  '/discounts/:id',
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.discount.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw notFound('الخصم غير موجود');
+    const data = discountSchema.parse(req.body);
+    const clash = await prisma.discount.findUnique({ where: { code: data.code } });
+    if (clash && clash.id !== existing.id) throw badRequest('هذا الكود مستخدم بالفعل؛ اختر كودًا آخر');
+    const discount = await prisma.discount.update({ where: { id: existing.id }, data });
+    res.json({ discount });
+  }),
+);
+
+adminRouter.delete(
+  '/discounts/:id',
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.discount.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw notFound('الخصم غير موجود');
+    await prisma.discount.delete({ where: { id: existing.id } });
     res.json({ ok: true });
   }),
 );

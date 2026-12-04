@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, Unlink, Users } from 'lucide-react';
+import { Search, Trash2, Unlink, Users } from 'lucide-react';
 import { api, queryKeys } from '../../lib/api';
 import { Badge, Card, EmptyState, Modal, PageHeader, Spinner, TextInput, formatDate, formatMoney } from '../../components/ui';
 
@@ -44,6 +44,16 @@ export default function Students() {
       queryClient.invalidateQueries({ queryKey: queryKeys.adminStudents });
     },
     onError: (error) => setNotice(error instanceof Error ? error.message : 'تعذّر فك ربط الجهاز'),
+  });
+
+  const remove = useMutation({
+    mutationFn: (studentId: string) => api.delete(`/api/admin/students/${studentId}`),
+    onSuccess: () => {
+      setSelectedId(null);
+      setNotice(null);
+      queryClient.invalidateQueries({ queryKey: queryKeys.adminStudents });
+    },
+    onError: (error) => setNotice(error instanceof Error ? error.message : 'تعذّر حذف الطالب'),
   });
 
   const students = (list.data?.students ?? []).filter((s) =>
@@ -120,6 +130,31 @@ export default function Students() {
               )}
             </div>
             {notice && <p className="rounded-xl bg-canvas px-4 py-3 text-xs font-bold text-navy">{notice}</p>}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-100 bg-rose-50/50 p-4">
+              <div>
+                <h3 className="text-sm font-extrabold text-rose-700">حذف الحساب نهائيًا</h3>
+                <p className="mt-1 text-xs text-muted">
+                  يُحذف الحساب مع صلاحياته ومدفوعاته ومحاولات الاختبارات وتقدمه. لا يمكن التراجع عن هذه الخطوة.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={remove.isPending || !selectedId}
+                onClick={() => {
+                  if (!selectedId) return;
+                  const name = detail.data?.student.name ?? 'هذا الطالب';
+                  if (confirm(`حذف حساب ${name} نهائيًا؟ سيتم حذف كل بياناته ولا يمكن استرجاعها.`)) {
+                    setNotice(null);
+                    remove.mutate(selectedId);
+                  }
+                }}
+                className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-extrabold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+              >
+                <Trash2 className="h-4 w-4" />
+                {remove.isPending ? 'جارٍ الحذف...' : 'حذف الطالب'}
+              </button>
+            </div>
             <div>
               <h3 className="mb-2 text-sm font-extrabold text-navy">الصلاحيات</h3>
               <div className="space-y-2">

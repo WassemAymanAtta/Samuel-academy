@@ -11,8 +11,10 @@ interface Product {
 }
 interface Payment {
   id: string; amountCents: number; method: string; reference: string; note: string | null; status: string; createdAt: string;
+  discountCode: string | null; discountCents: number;
   product: Product; accessGrant: { id: string; expiresAt: string | null } | null;
 }
+interface AppliedDiscount { code: string; percent: number; discountCents: number; totalCents: number; originalCents: number }
 interface Grant { id: string; product: Product; grantedAt: string; expiresAt: string | null }
 const typeLabels: Record<string, string> = { MONTHLY: 'اشتراك شهري', TERM: 'اشتراك فصلي', UNIT: 'وحدة', LESSON: 'درس', EXAM_PACKAGE: 'باقة أسئلة' };
 const statusLabels: Record<string, string> = { PENDING: 'قيد المراجعة', APPROVED: 'معتمد', REJECTED: 'مرفوض' };
@@ -24,6 +26,10 @@ export default function Purchases() {
   const [method, setMethod] = useState<'INSTAPAY' | 'EWALLET'>('INSTAPAY');
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
+  const [discountCode, setDiscountCode] = useState('');
+  const [discount, setDiscount] = useState<AppliedDiscount | null>(null);
+  const [discountLoading, setDiscountLoading] = useState(false);
+  const [discountError, setDiscountError] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -33,10 +39,17 @@ export default function Purchases() {
   const access = useQuery({ queryKey: ['my-access'], queryFn: () => api.get<{ grants: Grant[] }>('/api/student/me/access') });
 
   const submit = useMutation({
-    mutationFn: () => api.post('/api/payments', { productId: selected!.id, method, reference, note: note || undefined }),
+    mutationFn: () =>
+      api.post('/api/payments', {
+        productId: selected!.id,
+        method,
+        reference,
+        note: note || undefined,
+        discountCode: discount?.code,
+      }),
     onSuccess: () => {
       setSuccess('تم إرسال طلب الدفع. سيظهر هنا فور مراجعة الإدارة.');
-      setError(''); setSelected(null); setReference(''); setNote('');
+      setError(''); setSelected(null); setReference(''); setNote(''); setDiscount(null); setDiscountCode(''); setDiscountError('');
       queryClient.invalidateQueries({ queryKey: queryKeys.payments });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       queryClient.invalidateQueries({ queryKey: ['my-access'] });
@@ -44,8 +57,27 @@ export default function Purchases() {
     onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر إرسال الطلب'),
   });
 
+  async function applyDiscount() {
+    if (!selected || !discountCode.trim()) return;
+    setDiscountLoading(true);
+    setDiscountError('');
+    try {
+      const result = await api.post<{ discount: AppliedDiscount }>('/api/discounts/validate', {
+        code: discountCode.trim(),
+        productId: selected.id,
+      });
+      setDiscount(result.discount);
+    } catch (err) {
+      setDiscount(null);
+      setDiscountError(err instanceof ApiError ? err.message : 'تعذّر التحقق من كود الخصم');
+    } finally {
+      setDiscountLoading(false);
+    }
+  }
+
   function open(product: Product) {
     setSelected(product); setError(''); setSuccess(''); setReference(''); setNote('');
+    setDiscount(null); setDiscountCode(''); setDiscountError('');
   }
 
   function send(event: FormEvent) {
@@ -108,6 +140,11 @@ export default function Purchases() {
                   </div>
                   <div className="mt-2 space-y-1 text-xs text-muted">
                     <p>{formatMoney(payment.amountCents)} · {methodLabels[payment.method]}</p>
+                    {payment.discountCode && (
+                      <p className="font-bold text-teal-dark">
+                        كود {payment.discountCode} · وفّرت {formatMoney(payment.discountCents)}
+                      </p>
+                    )}
                     <p className="code-ltr">Ref: {payment.reference}</p>
                     <p>{formatDate(payment.createdAt)}</p>
                     {payment.accessGrant && <p className="font-bold text-teal-dark">تم تفعيل الوصول {payment.accessGrant.expiresAt ? `حتى ${formatDate(payment.accessGrant.expiresAt)}` : 'بشكل دائم'}</p>}
@@ -136,9 +173,51 @@ export default function Purchases() {
         {selected && (
           <form onSubmit={send} className="space-y-5">
             <div className="rounded-xl bg-canvas p-4">
-              <div className="flex items-center justify-between"><p className="font-extrabold text-navy">{selected.name}</p><p className="text-lg font-extrabold text-teal-dark">{formatMoney(selected.priceCents)}</p></div>
+              <div className="flex items-center justify-between">
+                <p className="font-extrabold text-navy">{selected.name}</p>
+                <div className="text-left">
+                  {discount && (
+                    <p className="text-xs text-muted line-through">{formatMoney(discount.originalCents)}</p>
+                  )}
+                  <p className="text-lg font-extrabold text-teal-dark">
+                    {formatMoney(discount ? discount.totalCents : selected.priceCents)}
+                  </p>
+                </div>
+              </div>
               <p className="mt-1 text-xs text-muted">{selected.durationDays ? `مدة الوصول: ${selected.durationDays} يوماً` : 'الوصول دائم بعد الاعتماد'}</p>
+              {discount && (
+                <p className="mt-2 text-xs font-bold text-teal-dark">
+                  كود {discount.code} يوفّر {formatMoney(discount.discountCents)} ({discount.percent}%)
+                </p>
+              )}
             </div>
+
+            <Field label="كود الخصم (اختياري)">
+              <div className="flex gap-2">
+                <TextInput
+                  dir="ltr"
+                  maxLength={30}
+                  className="code-ltr text-left uppercase"
+                  value={discountCode}
+                  onChange={(event) => {
+                    setDiscountCode(event.target.value);
+                    setDiscount(null);
+                    setDiscountError('');
+                  }}
+                  placeholder="BAC2026"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={discountLoading}
+                  disabled={!discountCode.trim()}
+                  onClick={() => void applyDiscount()}
+                >
+                  تطبيق
+                </Button>
+              </div>
+              {discountError && <p className="mt-1 text-xs font-bold text-rose-600">{discountError}</p>}
+            </Field>
 
             {config.data?.demoMode && (
               <Alert kind="warning">

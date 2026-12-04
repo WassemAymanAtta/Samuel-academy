@@ -252,17 +252,39 @@ model PaymentRequest {
   note              String?
   status            PaymentStatus @default(PENDING)
   adminNote         String?
+  discountId        String?
+  discountCode      String?
+  discountCents     Int           @default(0)
   createdAt         DateTime      @default(now())
   reviewedAt        DateTime?
   reviewedById      String?
   user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   product           Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  discount          Discount?     @relation(fields: [discountId], references: [id], onDelete: SetNull)
   reviewedBy        User?         @relation("ReviewedPayments", fields: [reviewedById], references: [id], onDelete: SetNull)
   accessGrant       AccessGrant?
 
   @@unique([userId, reference])
   @@index([userId])
   @@index([status])
+}
+
+/// Promo codes the admin creates (e.g. خصم 20% لطلاب الثانوية).
+model Discount {
+  id          String          @id @default(cuid())
+  code        String          @unique
+  percent     Int
+  description String?
+  isActive    Boolean         @default(true)
+  startsAt    DateTime?
+  expiresAt   DateTime?
+  maxUses     Int?
+  usedCount   Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  payments    PaymentRequest[]
+
+  @@index([isActive])
 }
 
 model AccessGrant {

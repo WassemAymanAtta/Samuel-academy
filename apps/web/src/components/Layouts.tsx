@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  BadgePercent,
   Bell,
   BookOpen,
   CheckCheck,
@@ -42,6 +43,7 @@ const adminNav = [
   { to: '/admin/content', label: 'المواد والمحتوى', short: 'المحتوى', icon: BookOpen },
   { to: '/admin/exams', label: 'الأسئلة والاختبارات', short: 'الاختبارات', icon: ClipboardList },
   { to: '/admin/products', label: 'الباقات والأسعار', short: 'الباقات', icon: Package },
+  { to: '/admin/discounts', label: 'الخصومات والأكواد', short: 'الخصومات', icon: BadgePercent },
   { to: '/admin/payments', label: 'طلبات الدفع', short: 'الدفع', icon: CreditCard },
   { to: '/admin/progress', label: 'تقدم الطلاب', short: 'التقدم', icon: TrendingUp },
   { to: '/admin/profile', label: 'الملف الشخصي', short: 'ملفي', icon: User },

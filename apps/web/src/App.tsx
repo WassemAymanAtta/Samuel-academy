@@ -21,6 +21,7 @@ import Content from './pages/admin/Content';
 import Exams from './pages/admin/Exams';
 import Products from './pages/admin/Products';
 import Payments from './pages/admin/Payments';
+import Discounts from './pages/admin/Discounts';
 import Progress from './pages/admin/Progress';
 import NotFound from './pages/NotFound';
 
@@ -63,6 +64,7 @@ export default function App() {
           <Route path="content" element={<Content />} />
           <Route path="exams" element={<Exams />} />
           <Route path="products" element={<Products />} />
+<Route path="discounts" element={<Discounts />} />
           <Route path="payments" element={<Payments />} />
           <Route path="progress" element={<Progress />} />
           <Route path="profile" element={<StudentProfile />} />

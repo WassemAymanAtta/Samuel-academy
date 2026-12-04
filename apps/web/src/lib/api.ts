@@ -133,5 +133,6 @@ export const queryKeys = {
   adminStudents: ['admin-students'] as const,
   adminExams: ['admin-exams'] as const,
   adminProducts: ['admin-products'] as const,
+  adminDiscounts: ['admin-discounts'] as const,
   adminProgress: ['admin-progress'] as const,
 };
