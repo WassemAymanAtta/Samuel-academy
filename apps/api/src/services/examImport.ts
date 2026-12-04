@@ -48,7 +48,10 @@ const OPTION_ORDER = [
   '\u0630', '\u0636', '\u0638', '\u063A',
 ];
 
-const QUESTION_START = /^(?:Q\s*:|(?:\u0633|\u0633\u0624\u0627\u0644)\s*(\d+)\s*[):.\u066B\-]?\s*|(\d+)\s*[.)\u066B\-])\s*(.*)$/i;
+// Accept the many ways a paper can introduce a question: numbered in Latin or
+// Arabic digits, prefixed by Q/Question/س/سؤال/السؤال, with any common separator,
+// or simply a line that reads as a question (handled in the parser below).
+const QUESTION_START = /^(?:(?:q(?=uestion\b|[0-9\s:.\-)\]]|$)(?:uestion)?|سؤال|السؤال|س(?=[0-9\s:.\-)\]،]))\s*(?:رقم\s*)?[:\-.]?\s*(\d*)\s*[.)\-:،]?\s*|[({\[]?(\d{1,3})[)}\]]?\s*[.)\-:،]\s*)(.*)$/i;
 const ANSWER_LINE = /^(?:A(?:nswer)?|\u0627\u0644\u0625\u062C\u0627\u0628\u0629|\u0627\u0644\u0627\u062C\u0627\u0628\u0629|\u0627\u0644\u062C\u0648\u0627\u0628|\u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0627\u0644\u0635\u062D\u064A\u062D\u0629|\u0627\u0644\u0627\u062C\u0627\u0628\u0629 \u0627\u0644\u0635\u062D\u064A\u062D\u0629)\s*[:\uFF1A]\s*(.*)$/i;
 const EXPLANATION_LINE = /^(?:E(?:xplanation)?|\u0627\u0644\u062A\u0641\u0633\u064A\u0631|\u0627\u0644\u0634\u0631\u062D)\s*[:\uFF1A]\s*(.*)$/i;
 const POINTS_LINE = /^(?:P(?:oints)?|\u0627\u0644\u0646\u0642\u0627\u0637|\u0627\u0644\u062F\u0631\u062C\u0627\u062A)\s*[:\uFF1A]\s*(.*)$/i;
@@ -56,12 +59,23 @@ const TYPE_TAG = /^\[(MCQ|TF|MS|SA)\]\s*(.*)$/i;
 
 const ARABIC_DIGITS = '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669';
 
-/** Convert Arabic-Indic digits and unify the colons OCR often produces. */
+const ARABIC_ORDINALS: Record<string, string> = {
+  'الأول': '1', 'الأولى': '1', 'الثاني': '2', 'الثانية': '2', 'الثالث': '3', 'الثالثة': '3',
+  'الرابع': '4', 'الرابعة': '4', 'الخامس': '5', 'الخامسة': '5', 'السادس': '6', 'السادسة': '6',
+  'السابع': '7', 'السابعة': '7', 'الثامن': '8', 'الثامنة': '8', 'التاسع': '9', 'التاسعة': '9',
+  'العاشر': '10', 'العاشرة': '10',
+};
+
+/** Convert Arabic-Indic digits, ordinal words and colon variants OCR produces. */
 function normalizeOcrLine(value: string): string {
   return value
     .replace(/[\u0660-\u0669]/g, (digit) => String(ARABIC_DIGITS.indexOf(digit)))
     .replace(/\uFF1A/g, ':')
-    .replace(/\u200F|\u200E/g, '');
+    .replace(/\u200F|\u200E/g, '')
+    .replace(
+      /^(السؤال|سؤال|س|Question|Q)\s+(الأول|الأولى|الثاني|الثانية|الثالث|الثالثة|الرابع|الرابعة|الخامس|الخامسة|السادس|السادسة|السابع|السابعة|الثامن|الثامنة|التاسع|التاسعة|العاشر|العاشرة)\s*[:.\-)،]?\s*/i,
+      (_match, label: string, ordinal: string) => `${label} ${ARABIC_ORDINALS[ordinal]}: `,
+    );
 }
 
 /** Normalise an option marker so Latin and Arabic keys compare equal. */
@@ -122,6 +136,22 @@ export function parseTrueFalseAnswer(value: string): 'صح' | 'خطأ' | null {
 }
 
 const ARABIC_LETTER_RANGE = /[\u0621-\u064A]/;
+
+function looksLikeQuestionPrompt(line: string): boolean {
+  const value = line.trim();
+  if (value.length < 6 || value.length > 500) return false;
+  if (!/[A-Za-z\u0621-\u064A]/.test(value)) return false;
+  // Option/answer/metadata lines must not start a question draft.
+  if (OPTION_MARKER.test(value)) return false;
+  if (ANSWER_LINE.test(value) || EXPLANATION_LINE.test(value) || POINTS_LINE.test(value)) return false;
+  if (TYPE_TAG.test(value)) return false;
+  // Page furniture / headings that are unlikely to be a question.
+  if (/^(?:page|\u0635\u0641\u062D\u0629|\u0627\u0644\u0635\u0641\u062D\u0629|\u0627\u0633\u0645\s+\u0627\u0644\u0637\u0627\u0644\u0628|\u0627\u0644\u0627\u0633\u0645|\u0627\u0644\u062A\u0627\u0631\u064A\u062E|\u0627\u0644\u062F\u0631\u062C\u0629|\u0627\u0644\u0645\u0627\u062F\u0629|\u0627\u0644\u0641\u0635\u0644|\u0627\u0644\u0635\u0641|\u0627\u0644\u0645\u062F\u0631\u0633\u0629)\b/i.test(value)) return false;
+  // Pure numbers / separators.
+  if (/^[\d\s.\-_=]+$/.test(value)) return false;
+  return true;
+}
+
 
 /**
  * OCR often damages the option marker itself: "ب) القلب" comes out as "=( القلب"
@@ -250,7 +280,29 @@ export function parseExamImportText(text: string, defaultType: QuestionType): Ex
         continue;
       }
 
-      if (!draft) continue;
+      // Many real papers have no numbering at all. A line ending in a question
+      // mark is still a question; start a new one when the previous draft is
+      // complete or already long enough to be a prompt of its own.
+      if (/[?؟]\s*$/.test(line) && line.length >= 10) {
+        if (draft && (draft.options.length > 0 || draft.prompt.length > 60)) {
+          finishDraft(draft, preview.questions, preview.issues);
+        }
+        lastRow += 1;
+        draft = startDraft(line, defaultType, lastRow, startedRows);
+        startedRows += 1;
+        continue;
+      }
+
+      if (!draft) {
+        // Some papers have no numbers and no question marks; a plausible text
+        // line starts a draft so option/answer lines that follow can attach to it.
+        if (looksLikeQuestionPrompt(line)) {
+          lastRow += 1;
+          draft = startDraft(line, defaultType, lastRow, startedRows);
+          startedRows += 1;
+        }
+        continue;
+      }
 
       const option = OPTION_MARKER.exec(line);
       if (option) {
@@ -337,6 +389,17 @@ export function parseExamImportText(text: string, defaultType: QuestionType): Ex
       // until the first option appears.
       if (draft.options.length === 0 && draft.prompt.length < 900) {
         draft.prompt = `${draft.prompt} ${line}`.trim();
+        continue;
+      }
+
+      // After options/answers were seen, a fresh prompt-like line is the next
+      // question (covers papers with no numbering and no question marks).
+      if (draft.options.length > 0 && looksLikeQuestionPrompt(line)) {
+        finishDraft(draft, preview.questions, preview.issues);
+        lastRow += 1;
+        draft = startDraft(line, defaultType, lastRow, startedRows);
+        startedRows += 1;
+        continue;
       }
     }
   }
@@ -345,7 +408,7 @@ export function parseExamImportText(text: string, defaultType: QuestionType): Ex
   if (preview.questions.length === 0 && preview.issues.length === 0) {
     preview.warnings.push({
       row: 0,
-      message: 'لم يتم العثور على سؤال؛ ابدأ السؤال برقم مثل 1. أو 1- أو Q: أو س1:',
+      message: 'لم نتمكن من تحديد أسئلة واضحة في الملف. تأكد أن النص مقروء، أو أضف علامة استفهام/رقمًا في بداية كل سؤال، ثم أعد المحاولة.',
     });
   }
   return preview;

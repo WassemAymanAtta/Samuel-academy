@@ -371,3 +371,55 @@ test('strips a stray letter before the option marker and ignores page noise', ()
     [false, true, false, false],
   );
 });
+
+
+test('accepts numbered questions in many written forms', () => {
+  const preview = parseExamImportText(
+    [
+      'السؤال الأول: ما عاصمة مصر؟',
+      'أ) القاهرة',
+      'ب) الجيزة',
+      'الإجابة: أ',
+      'سؤال 2) كم عدد أيام الأسبوع؟',
+      'أ) 5',
+      'ب) 7',
+      'الإجابة: ب',
+      'Q3: What is 2 + 2?',
+      'A) 3',
+      'B) 4',
+      'Answer: B',
+      '(4) ما لون السماء؟',
+      'أ) أخضر',
+      'ب) أزرق',
+      'الإجابة: ب',
+    ].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.questions.length, 4);
+  assert.deepEqual(
+    preview.questions.map((question) => [question.row, question.prompt, question.points]),
+    [
+      [1, 'ما عاصمة مصر؟', 1],
+      [2, 'كم عدد أيام الأسبوع؟', 1],
+      [3, 'What is 2 + 2?', 1],
+      [4, 'ما لون السماء؟', 1],
+    ],
+  );
+  assert.deepEqual(preview.questions.map((question) => question.options.find((option) => option.isCorrect)?.text), [
+    'القاهرة', '7', '4', 'أزرق',
+  ]);
+});
+
+test('accepts unnumbered questions that end with a question mark', () => {
+  const preview = parseExamImportText(
+    ['ما عاصمة مصر؟', 'أ) القاهرة', 'ب) الجيزة', 'الإجابة: أ', 'كم عدد الكواكب؟', 'أ) 7', 'ب) 8', 'الإجابة: ب'].join('\n'),
+    'MCQ',
+  );
+
+  assert.equal(preview.questions.length, 2);
+  assert.deepEqual(preview.questions.map((question) => question.prompt), ['ما عاصمة مصر؟', 'كم عدد الكواكب؟']);
+  assert.deepEqual(preview.questions.map((question) => question.options.find((option) => option.isCorrect)?.text), [
+    'القاهرة', '8',
+  ]);
+});
