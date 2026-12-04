@@ -33,8 +33,10 @@ AI_BASE_URL=...       # اختياري
 AI_MODEL=...          # اختياري
 ```
 
-- إذا بدأ المفتاح بـ `AIza` يُعامَل كـ Gemini: `https://generativelanguage.googleapis.com/v1beta/openai` والموديل الافتراضي `gemini-2.0-flash`.
-- أي مفتاح آخر يُعامَل كـ OpenAI: `https://api.openai.com/v1` والموديل الافتراضي `gpt-4o-mini`.
+- إذا بدأ المفتاح بـ `AIza` أو `AQ.` (صيغة Google الجديدة) يُعامَل كـ Gemini: `https://generativelanguage.googleapis.com/v1beta/openai` والموديل الافتراضي `gemini-3.5-flash-lite` (طبقة مجانية).
+- أي مفتاح آخر يُعامَل كـ OpenAI: `https://api.openai.com/v1` والموديل الافتراضي `gpt-5.4-nano` (مدفوع).
+- يمكن فرض المزوّد عند وجود المفتاحين عبر `AI_PROVIDER=gemini` أو `AI_PROVIDER=openai`، وتغيير الموديل عبر `AI_MODEL`.
+- عند انشغال المزوّد (429/5xx) يعيد المحاولة تلقائيًا مرتين ثم يعرض رسالة عربية واضحة بدل خطأ عام.
 - عند غياب المفتاح يرجع الـ API رسالة عربية واضحة: «خدمة الحل الآلي غير مُفعّلة…».
 - الأسئلة تُرسل دفعات من 15 سؤالًا، والحد الأقصى 200 سؤال في الطلب.
 - لمعرفة حالة الخدمة: `GET /api/admin/ai/status`.
