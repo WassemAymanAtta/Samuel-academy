@@ -416,7 +416,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
       <div className="space-y-5">
         {error && <Alert kind="error">{error}</Alert>}
 
-        <div className="rounded-xl border border-teal-light bg-teal-light/40 p-3">
+        <div className="rounded-xl border border-teal-light bg-teal-light p-3">
           <p className="text-xs font-bold leading-relaxed text-teal-dark">
             يقرأ الموقع ملفك (PDF أو Word أو صورة ممسوحة) وينظّم الأسئلة والإجابات بالذكاء الاصطناعي، ثم تراجع الأسئلة والإجابات بنفسك قبل الاعتماد — لن يُعتمد أي سؤال تلقائيًا.
           </p>
