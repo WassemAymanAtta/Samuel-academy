@@ -24,6 +24,11 @@ import { notificationRouter } from './routes/notifications';
 export function createApp() {
   const app = express();
 
+  // SEC10-01: honour TRUST_PROXY so that, when deployed behind a trusted reverse
+  // proxy, req.ip (and therefore the rate-limit keys) is the real client address
+  // rather than the proxy's. Default stays false for direct exposure.
+  app.set('trust proxy', config.trustProxy);
+
   const allowedOrigins = config.webOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
   if (allowedOrigins.includes('*')) {
     throw new Error('WEB_ORIGIN must list explicit origins when credentials are enabled');

@@ -784,7 +784,19 @@ adminRouter.put(
 adminRouter.delete(
   '/questions/:id',
   asyncHandler(async (req, res) => {
-    await prisma.question.delete({ where: { id: req.params.id } });
+    // Existence check first: deleting a missing id must be a clean 404, not an
+    // unhandled Prisma P2025 that surfaces as a 500 (FIND-API-001).
+    const existing = await prisma.question.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!existing) throw notFound('السؤال غير موجود');
+    try {
+      await prisma.question.delete({ where: { id: req.params.id } });
+    } catch (error) {
+      // Lost a race with a concurrent delete between the check and the delete.
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'P2025') {
+        throw notFound('السؤال غير موجود');
+      }
+      throw error;
+    }
     res.json({ ok: true });
   }),
 );
@@ -1004,6 +1016,15 @@ adminRouter.patch(
             paymentRequestId: payment.id,
             expiresAt: existing?.expiresAt === null ? null : grantExpiry(payment.product),
           },
+        });
+      } else if (payment.discountId) {
+        // The promo slot was claimed when the request was created; give it back
+        // on rejection so a rejected request does not burn limited capacity
+        // (SEC10-03). The claim above guarantees this runs at most once per
+        // payment, and the guard stops the counter going negative.
+        await tx.discount.updateMany({
+          where: { id: payment.discountId, usedCount: { gt: 0 } },
+          data: { usedCount: { decrement: 1 } },
         });
       }
 

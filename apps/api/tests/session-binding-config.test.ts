@@ -44,22 +44,21 @@ test('Production keeps demo mode off and device binding on', () => {
   });
 });
 
-test('device binding can be disabled explicitly', () => {
+test('device binding cannot be disabled in production', () => {
+  // SEC10-02: production must never run with device binding switched off.
   const result = loadConfig({ SESSION_BINDING_ENABLED: 'false' });
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(JSON.parse(result.stdout).sessionBindingEnabled, false);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /SESSION_BINDING_ENABLED=false is not allowed in production/);
 });
 
-test('only the isolated staging database enables demo mode and suspends binding', () => {
+test('production refuses the staging database instead of inheriting demo mode', () => {
+  // SEC10-02: booting production on staging used to enable demo logins and
+  // suspend device binding. It must now fail closed.
   const wrongDatabase = loadConfig({ DEMO_MODE: 'true' });
   assert.equal(wrongDatabase.status, 1);
   assert.match(wrongDatabase.stderr, /DEMO_MODE="false" is required in production/);
 
   const staging = loadConfig({ DEMO_MODE: 'true', DATABASE_URL: stagingDatabase });
-  assert.equal(staging.status, 0, staging.stderr);
-  assert.deepEqual(JSON.parse(staging.stdout), {
-    demoMode: true,
-    sessionBindingEnabled: false,
-    stagingDemoOverride: true,
-  });
+  assert.equal(staging.status, 1);
+  assert.match(staging.stderr, /Refusing to start in production against the staging database/);
 });

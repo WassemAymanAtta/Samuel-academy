@@ -47,6 +47,24 @@ if (jwtSecret.length < jwtMinimum || /change-this/i.test(jwtSecret)) {
   throw new Error(`JWT_SECRET must be a long random value (at least ${jwtMinimum} chars, not a placeholder)`);
 }
 
+// Express `trust proxy` (SEC10-01). With the default of false, a request that
+// arrives through a reverse proxy looks like it came from the proxy address, so
+// every client would share one rate-limit bucket (mass 429s, or a single
+// attacker evading per-client limits). Set TRUST_PROXY=true (or a hop count)
+// ONLY when the API really sits behind a trusted proxy; leaving it unset keeps
+// the safe direct-exposure default.
+const rawTrustProxy = (process.env.TRUST_PROXY ?? '').trim().toLowerCase();
+let trustProxy: boolean | number = false;
+if (rawTrustProxy === 'true') {
+  trustProxy = true;
+} else if (rawTrustProxy !== '' && rawTrustProxy !== 'false') {
+  const hops = Number(rawTrustProxy);
+  if (!Number.isInteger(hops) || hops < 0) {
+    throw new Error('TRUST_PROXY must be "true", "false", or a non-negative integer hop count');
+  }
+  trustProxy = hops;
+}
+
 function databaseName(url: string): string {
   try {
     return decodeURIComponent(new URL(url).pathname.replace(/^\//, ''));
@@ -74,9 +92,23 @@ if (isProduction && demoMode && !stagingDemoOverride) {
   throw new Error('DEMO_MODE="false" is required in production so demo logins are never exposed');
 }
 
+// Production may only ever boot against a real production database. The demo
+// databases and the isolated staging database are refused outright: pointing
+// production at staging used to silently turn demo logins on and device
+// binding off (SEC10-02), because staging is exempt from the demo guard below.
 const demoDatabases = new Set(['samuel_academy', 'samuel_academy_test']);
 if (isProduction && demoDatabases.has(currentDatabase)) {
   throw new Error('Refusing to start in production against a demo database; set DATABASE_URL to the production database');
+}
+if (isProduction && currentDatabase === 'samuel_academy_staging') {
+  throw new Error('Refusing to start in production against the staging database; set DATABASE_URL to the production database');
+}
+
+// Device binding is a security control, not a convenience flag: production can
+// never switch it off, whatever the environment says (SEC10-02). Checked after
+// the database guard so the more specific database error wins.
+if (isProduction && !sessionBindingEnabled) {
+  throw new Error('SESSION_BINDING_ENABLED=false is not allowed in production; device binding must stay enabled');
 }
 
 // Demo data keeps the well-known credentials for the trial. Production must
@@ -138,6 +170,7 @@ export const config = {
   demoMode,
   sessionBindingEnabled,
   stagingDemoOverride,
+  trustProxy,
   admin: { email: adminEmail, password: adminPassword },
   paymentDetails,
   cookieName: 'sa_token',
