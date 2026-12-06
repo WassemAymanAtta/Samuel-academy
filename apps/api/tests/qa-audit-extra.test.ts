@@ -156,7 +156,7 @@ describe('QA extra security/negative coverage', () => {
     // proper request but no access => must be blocked (401/403/404)
     const start = await request(app)
       .post(`/api/exams/${exam.id}/attempts/start`)
-      .set({ ...authHeaders(t1), 'Idempotency-Key': '11111111-1111-1111-1111-111111111111' })
+      .set({ ...authHeaders(t1), 'Idempotency-Key': '11111111-1111-4111-8111-111111111111' })
       .send({});
     assert.equal([401, 403, 404].includes(start.status), true, `start without access got ${start.status} body=${JSON.stringify(start.body)}`);
     // IDOR: cannot read another student's attempt
