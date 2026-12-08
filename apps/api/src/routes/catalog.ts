@@ -78,6 +78,11 @@ catalogRouter.get(
                 isPublished: true,
                 pdfFile: { select: fileSelect },
                 mediaFile: { select: fileSelect },
+                exams: {
+                  where: { isPublished: true },
+                  select: { id: true, title: true, passingScore: true },
+                  orderBy: { createdAt: 'desc' },
+                },
               },
             },
             exams: {

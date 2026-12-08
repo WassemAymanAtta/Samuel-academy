@@ -2,11 +2,13 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, Download, FileText, Lock, PlayCircle, Video } from 'lucide-react';
 import { api, privateFileUrl, queryKeys } from '../../lib/api';
-import { Badge, Button, Card, ProgressBar, Spinner } from '../../components/ui';
+import { Badge, Button, Card, Spinner } from '../../components/ui';
 
 interface PdfFileMeta {
   id: string; originalName: string; mimeType: string; sizeBytes: number;
 }
+
+interface LessonExam { id: string; title: string; passingScore: number }
 
 interface CourseData {
   course: {
@@ -16,8 +18,8 @@ interface CourseData {
     units: Array<{
       id: string; title: string; description: string | null; unlocked: boolean;
       pdfFile: PdfFileMeta | null;
-      lessons: Array<{ id: string; title: string; durationMinutes: number | null; unlocked: boolean; pdfUrl: string | null; pdfFile: PdfFileMeta | null; mediaFile: PdfFileMeta | null }>;
-      exams: Array<{ id: string; title: string; passingScore: number }>;
+      lessons: Array<{ id: string; title: string; durationMinutes: number | null; unlocked: boolean; pdfUrl: string | null; pdfFile: PdfFileMeta | null; mediaFile: PdfFileMeta | null; exams?: LessonExam[] }>;
+      exams: Array<LessonExam>;
     }>;
   };
   completedLessonIds: string[];
@@ -61,15 +63,15 @@ export default function CoursePage() {
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300">{course.description}</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 {course.level && <Badge tone="gold">{course.level}</Badge>}
-                <Badge tone="navy">{course.units.length} وحدات</Badge>
-                <Badge tone="navy">{allLessons.length} دروس</Badge>
+                <Badge tone="navy">{course.units.length} وحدة</Badge>
+                <Badge tone="navy">{allLessons.length} درس</Badge>
                 {course.pdfFile && data.unlocked && <PdfDownload href={privateFileUrl(course.pdfFile.id)} title={course.pdfFile.originalName} />}
               </div>
             </div>
             <div className="w-full max-w-xs rounded-2xl bg-white/10 p-4 backdrop-blur">
               <div className="flex items-center justify-between text-xs font-bold"><span>تقدّمك في الكورس</span><span>{percent}%</span></div>
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-gold" style={{ width: `${percent}%` }} /></div>
-              <p className="mt-2 text-[11px] text-slate-300">{completed} من {allLessons.length} دروس مكتملة</p>
+              <p className="mt-2 text-[11px] text-slate-300">{completed} من {allLessons.length} درس مكتملة</p>
             </div>
           </div>
         </div>
@@ -78,7 +80,7 @@ export default function CoursePage() {
       {!data.unlocked && (
         <div className="mt-6 rounded-2xl border border-gold/30 bg-gold-light p-5 text-sm text-amber-900">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-bold">هذا الكورس مغلق. يمكنك شراء اشتراك أو وحدة منفردة لفتح الدروس.</p>
+            <p className="font-bold">هذا الكورس مقفل. يمكنك شراء اشتراك أو وحدة منفصلة لفتح الدروس.</p>
             <Link to="/app/purchases"><Button variant="gold" size="sm">عرض الباقات</Button></Link>
           </div>
         </div>
@@ -94,39 +96,55 @@ export default function CoursePage() {
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {unit.pdfFile && unit.unlocked && <PdfDownload href={privateFileUrl(unit.pdfFile.id)} title={unit.pdfFile.originalName} compact />}
-                {!unit.unlocked && <Badge tone="gold"><Lock className="ml-1 inline h-3 w-3" /> مغلق</Badge>}
-                <Badge tone="slate">{unit.lessons.length} دروس</Badge>
+                {!unit.unlocked && <Badge tone="gold"><Lock className="ml-1 inline h-3 w-3" /> مقفل</Badge>}
+                <Badge tone="slate">{unit.lessons.length} درس</Badge>
+                {unit.exams.length > 0 && <Badge tone="teal">{unit.exams.length} اختبار</Badge>}
               </div>
             </div>
+
             <div className="divide-y divide-slate-100">
-              {unit.lessons.map((lesson) => {
+              {unit.lessons.map((lesson, lessonIndex) => {
                 const done = completedLessonIds.includes(lesson.id);
                 return (
-                  <div key={lesson.id} className="flex flex-wrap items-center gap-3 px-5 py-4 transition hover:bg-canvas">
-                    <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${done ? 'bg-teal-light text-teal-dark' : 'bg-slate-100 text-muted'}`}>
-                      {done ? <CheckCircle2 className="h-4 w-4" /> : lesson.unlocked ? <PlayCircle className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                  <div key={lesson.id} className="px-5 py-4 transition hover:bg-canvas">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${done ? 'bg-teal-light text-teal-dark' : 'bg-slate-100 text-muted'}`}>
+                        {done ? <CheckCircle2 className="h-4 w-4" /> : lesson.unlocked ? <PlayCircle className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-navy"><span className="ml-1 text-muted">{index + 1}.{lessonIndex + 1}</span> {lesson.title}</p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted">
+                          {lesson.durationMinutes ? <span className="flex items-center gap-1"><Video className="h-3 w-3" /> {lesson.durationMinutes} دقيقة</span> : null}
+                          {lesson.mediaFile && <span className="flex items-center gap-1"><Video className="h-3 w-3" /> {lesson.mediaFile.mimeType.startsWith('audio') ? 'MP3' : 'MP4'}</span>}
+                          {(lesson.pdfFile || lesson.pdfUrl) && <span className="flex items-center gap-1"><FileText className="h-3 w-3" /> ملف PDF</span>}
+                          {done && <span className="font-bold text-teal-dark">مكتمل</span>}
+                        </p>
+                      </div>
+                      {lesson.unlocked ? (
+                        <Link to={`/app/lesson/${lesson.id}`}><Button size="sm" variant={done ? 'outline' : 'teal'}>{done ? 'مراجعة' : 'ابدأ الدرس'} <ArrowLeft className="h-3.5 w-3.5" /></Button></Link>
+                      ) : (
+                        <Link to="/app/purchases"><Button size="sm" variant="ghost"><Lock className="h-3.5 w-3.5" /> افتح الدرس</Button></Link>
+                      )}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-navy">{lesson.title}</p>
-                      <p className="mt-0.5 flex items-center gap-3 text-xs text-muted">
-                        {lesson.durationMinutes ? <span className="flex items-center gap-1"><Video className="h-3 w-3" /> {lesson.durationMinutes} دقيقة</span> : null}
-                        {lesson.mediaFile && <span className="flex items-center gap-1"><Video className="h-3 w-3" /> {lesson.mediaFile.mimeType.startsWith('audio') ? 'MP3' : 'MP4'}</span>}
-                        {(lesson.pdfFile || lesson.pdfUrl) && <span className="flex items-center gap-1"><FileText className="h-3 w-3" /> ملف PDF</span>}
-                        {done && <span className="font-bold text-teal-dark">مكتمل</span>}
-                      </p>
-                    </div>
-                    {lesson.unlocked ? (
-                      <Link to={`/app/lesson/${lesson.id}`}><Button size="sm" variant={done ? 'outline' : 'teal'}>{done ? 'مراجعة' : 'ابدأ الدرس'} <ArrowLeft className="h-3.5 w-3.5" /></Button></Link>
-                    ) : (
-                      <Link to="/app/purchases"><Button size="sm" variant="ghost"><Lock className="h-3.5 w-3.5" /> فتح الدرس</Button></Link>
+
+                    {(lesson.exams?.length ?? 0) > 0 && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2 pr-12">
+                        <span className="flex items-center gap-1 text-[11px] font-bold text-muted"><ClipboardList className="h-3.5 w-3.5" /> اختبار الدرس:</span>
+                        {lesson.exams!.map((exam) => (
+                          <Link key={exam.id} to={`/app/exam/${exam.id}`} className="rounded-lg bg-teal-light px-3 py-1.5 text-xs font-bold text-teal-dark hover:bg-teal/15">
+                            {exam.title} · نجاح {exam.passingScore}%
+                          </Link>
+                        ))}
+                      </div>
                     )}
                   </div>
                 );
               })}
             </div>
+
             {unit.exams.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-xs">
-                <span className="flex items-center gap-1.5 font-bold text-muted"><ClipboardList className="h-3.5 w-3.5" /> اختبارات هذه الوحدة</span>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/40 px-5 py-3 text-xs">
+                <span className="flex items-center gap-1.5 font-bold text-muted"><ClipboardList className="h-3.5 w-3.5" /> اختبارات الوحدة</span>
                 <div className="flex flex-wrap gap-2">
                   {unit.exams.map((exam) => (
                     <Link key={exam.id} to={`/app/exam/${exam.id}`} className="rounded-lg bg-teal-light px-3 py-1.5 font-bold text-teal-dark hover:bg-teal/15">

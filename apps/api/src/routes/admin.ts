@@ -1062,6 +1062,27 @@ adminRouter.patch(
       amountCents: payment.amountCents,
     });
 
+    // Notify the student about the purchase decision.
+    try {
+      const approved = status === 'APPROVED';
+      const title = approved ? 'تم اعتماد عملية الشراء ✅' : 'تم رفض عملية الشراء';
+      const productName = payment.product?.name ?? 'المنتج';
+      const body = approved
+        ? `تم اعتماد شراء "${productName}" وأصبح الوصول مفعّلًا.`
+        : `تم رفض طلب شراء "${productName}".${adminNote ? ` السبب: ${adminNote}` : ''}`;
+      await prisma.notification.create({
+        data: {
+          userId: payment.userId,
+          type: 'SYSTEM',
+          title,
+          body,
+          link: '/app/purchases',
+        },
+      });
+    } catch (notifyErr) {
+      console.error('payment_review_notification_failed', { paymentId: payment.id, error: notifyErr });
+    }
+
     res.json({ payment: updated, granted: status === 'APPROVED' });
   }),
 );

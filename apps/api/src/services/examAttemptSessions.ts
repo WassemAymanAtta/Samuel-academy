@@ -120,7 +120,9 @@ export async function startAttemptSession(input: {
     });
     if (open) {
       if (!isExpired(open, now)) {
-        throw conflict('لديك محاولة جارية بالفعل. أرسلها أو ألغِها قبل البدء من جديد');
+        // Resume the student's own active session instead of blocking them.
+        // This prevents a stuck "attempt in progress" when the client lost local state.
+        return { session: open as SessionRow, created: false, now, resumed: true };
       }
       // Deterministic lazy abandonment: every expired session is closed at the
       // same database timestamp and can never be submitted later.
@@ -136,7 +138,9 @@ export async function startAttemptSession(input: {
       });
     }
 
-    const session = await tx.examAttemptSession.create({
+        await assertCapacity(tx, exam, userId);
+
+const session = await tx.examAttemptSession.create({
       data: {
         userId,
         examId: exam.id,
