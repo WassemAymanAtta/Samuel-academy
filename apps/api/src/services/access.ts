@@ -140,3 +140,63 @@ export function grantExpiry(product: Product): Date | null {
   expires.setDate(expires.getDate() + product.durationDays);
   return expires;
 }
+
+const unlockProductSelect = {
+  id: true,
+  name: true,
+  description: true,
+  type: true,
+  priceCents: true,
+  currency: true,
+  durationDays: true,
+  subject: { select: { name: true } },
+  course: { select: { title: true } },
+  unit: { select: { title: true } },
+  lesson: { select: { title: true } },
+  exam: { select: { title: true } },
+} as const;
+
+/**
+ * Active products that would unlock this exam for a student, in the same order
+ * of specificity the access check uses (direct exam package first, then the
+ * lesson/unit/course/subject subscriptions that cover it).
+ */
+export async function unlockProductsForExam(examId: string) {
+  const exam = await prisma.exam.findUnique({
+    where: { id: examId },
+    select: {
+      id: true,
+      unitId: true,
+      lessonId: true,
+      lesson: { select: { id: true, unitId: true, unit: { select: { id: true, courseId: true, course: { select: { id: true, subjectId: true } } } } } },
+      unit: { select: { id: true, courseId: true, course: { select: { id: true, subjectId: true } } } },
+    },
+  });
+  if (!exam) return [];
+
+  const subjectId = exam.lesson?.unit.course.subjectId ?? exam.unit?.course.subjectId ?? null;
+  const courseId = exam.lesson?.unit.courseId ?? exam.unit?.courseId ?? null;
+  const unitId = exam.lesson?.unitId ?? exam.unitId ?? null;
+  const lessonId = exam.lessonId ?? null;
+
+  const or: Array<Record<string, unknown>> = [{ type: 'EXAM_PACKAGE', examId: exam.id }];
+  if (lessonId) or.push({ type: 'LESSON', lessonId });
+  if (unitId) or.push({ type: 'UNIT', unitId });
+  if (courseId) {
+    or.push({ type: 'MONTHLY', courseId });
+    or.push({ type: 'TERM', courseId });
+  }
+  if (subjectId) {
+    or.push({ type: 'MONTHLY', subjectId });
+    or.push({ type: 'TERM', subjectId });
+  }
+  // Global subscriptions (no scope) unlock any exam.
+  or.push({ type: 'MONTHLY', subjectId: null, courseId: null });
+  or.push({ type: 'TERM', subjectId: null, courseId: null });
+
+  return prisma.product.findMany({
+    where: { isActive: true, OR: or as never },
+    select: unlockProductSelect,
+    orderBy: [{ type: 'asc' }, { priceCents: 'asc' }],
+  });
+}

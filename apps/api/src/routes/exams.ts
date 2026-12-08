@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { asyncHandler, badRequest, forbidden, notFound } from '../lib/errors';
 import { requireAuth, requireStudent } from '../lib/auth';
 import { prisma } from '../lib/prisma';
-import { examAccess } from '../services/access';
+import { examAccess, unlockProductsForExam } from '../services/access';
 import { firstAttemptIdFor, safeFeedback } from '../services/examDisclosure';
 import { publicQuestion, type SubmittedAnswers } from '../services/grading';
 import {
@@ -59,9 +59,17 @@ examRouter.get(
 
     const access = await examAccess(req.user!.id, exam.id);
     if (!access.allowed && req.user!.role !== 'ADMIN') {
+      const unlockProducts = await unlockProductsForExam(exam.id);
+      const context = {
+        courseId: exam.unit?.courseId ?? null,
+        courseTitle: exam.unit?.course.title ?? null,
+        lessonId: exam.lessonId ?? null,
+      };
       return res.status(403).json({
-        error: { code: 'CONTENT_LOCKED', message: 'هذا الاختبار مغلق. اشترِ باقة الأسئلة أو الاشتراك المناسب.' },
+        error: { code: 'CONTENT_LOCKED', message: '??? ???????? ????. ????? ??????? ?? ???????? ??????? ?????.' },
         exam: { id: exam.id, title: exam.title, description: exam.description },
+        context,
+        unlockProducts,
       });
     }
 

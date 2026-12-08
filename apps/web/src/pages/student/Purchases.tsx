@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock3, CreditCard, Package, XCircle } from 'lucide-react';
 import { usePublicConfig } from '../../hooks/usePublicConfig';
@@ -33,10 +34,23 @@ export default function Purchases() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const products = useQuery({ queryKey: queryKeys.products, queryFn: () => api.get<{ products: Product[] }>('/api/products') });
   const payments = useQuery({ queryKey: queryKeys.payments, queryFn: () => api.get<{ payments: Payment[] }>('/api/me/payments') });
   const config = usePublicConfig();
   const access = useQuery({ queryKey: ['my-access'], queryFn: () => api.get<{ grants: Grant[] }>('/api/student/me/access') });
+
+  useEffect(() => {
+    const wanted = searchParams.get('product');
+    if (!wanted || selected || !products.data?.products) return;
+    const match = products.data.products.find((p) => p.id === wanted);
+    if (match) {
+      open(match);
+      const next = new URLSearchParams(searchParams);
+      next.delete('product');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, products.data, selected]);
 
   const submit = useMutation({
     mutationFn: () =>

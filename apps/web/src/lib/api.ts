@@ -9,15 +9,18 @@ export class ApiError extends Error {
   }
 }
 
-const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+// The browser always calls the same origin (/api). The frontend Vercel project
+// rewrites /api/* to the existing API project, so session and device cookies
+// stay first-party. A separate API origin is intentionally not used.
+const BASE = '';
 
 /**
  * Serverless platforms reject request bodies above ~4.5 MB before the app runs.
- * When the web app talks to the hosted API (VITE_API_URL set), keep uploads at
- * 4 MB and explain the limit instead of showing a raw platform 413.
+ * Production builds keep uploads at 4 MB and explain the limit instead of
+ * showing a raw platform 413. Local development has no such platform cap.
  */
-export const MAX_UPLOAD_BYTES = BASE ? 4 * 1024 * 1024 : 20 * 1024 * 1024;
-export const MAX_UPLOAD_LABEL = BASE ? '4 ميجابايت' : '20 ميجابايت';
+export const MAX_UPLOAD_BYTES = import.meta.env.PROD ? 4 * 1024 * 1024 : 20 * 1024 * 1024;
+export const MAX_UPLOAD_LABEL = import.meta.env.PROD ? '4 ميجابايت' : '20 ميجابايت';
 
 export function assertUploadSize(file: File) {
   if (file.size > MAX_UPLOAD_BYTES) {

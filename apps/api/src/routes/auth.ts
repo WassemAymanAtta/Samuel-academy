@@ -6,6 +6,7 @@ import { asyncHandler, badRequest, forbidden, unauthorized } from '../lib/errors
 import { accountStatusError, deviceIdFrom, setAuthCookie, signToken, requireAuth } from '../lib/auth';
 import { prisma } from '../lib/prisma';
 import { config } from '../lib/config';
+import { isPublishedDemoCredential } from '../lib/demoCredentials';
 import { ipHash, securityEvent } from '../lib/logging';
 import { recordFailedLogin } from '../lib/rateLimit';
 import { verifyGoogleCredential } from '../lib/googleAuth';
@@ -146,6 +147,11 @@ authRouter.post(
       throw error;
     }
     const user = await prisma.user.findUnique({ where: { email: data.email } });
+    if (!config.demoMode && isPublishedDemoCredential(data.email, data.password)) {
+      recordFailedLogin(req);
+      securityEvent('login_failed', req, { reason: 'demo_credentials_disabled', emailHash: hashEmail(data.email), ipHash: ipHash(req) });
+      throw unauthorized('البريد أو كلمة المرور غير صحيحة');
+    }
     if (!user || !(await bcrypt.compare(data.password, user.passwordHash))) {
       recordFailedLogin(req);
       securityEvent('login_failed', req, { reason: 'invalid_credentials', emailHash: hashEmail(data.email), ipHash: ipHash(req) });

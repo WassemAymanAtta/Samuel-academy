@@ -186,17 +186,61 @@ export default function ExamPage() {
   if (isLoading) return <Spinner />;
 
   if (loadError instanceof ApiError && loadError.code === 'CONTENT_LOCKED') {
+    const body = (loadError.body ?? {}) as {
+      exam?: { id: string; title: string; description: string | null };
+      context?: { courseId: string | null; courseTitle: string | null; lessonId: string | null };
+      unlockProducts?: Array<{ id: string; name: string; description: string | null; type: string; priceCents: number; durationDays: number | null; exam?: { title: string } | null; course?: { title: string } | null; unit?: { title: string } | null; lesson?: { title: string } | null; subject?: { name: string } | null }>;
+    };
+    const lockedExam = body.exam;
+    const products = body.unlockProducts ?? [];
+    const context = body.context;
+    const typeLabels: Record<string, string> = { MONTHLY: '?????? ????', TERM: '?????? ????', UNIT: '????', LESSON: '???', EXAM_PACKAGE: '???? ??????' };
+    const scope = (p: (typeof products)[number]) => p.exam?.title ?? p.lesson?.title ?? p.unit?.title ?? p.course?.title ?? p.subject?.name ?? '?? ???????';
     return (
-      <div className="mx-auto max-w-2xl animate-fade-up">
+      <div className="mx-auto max-w-2xl animate-fade-up space-y-5">
         <Card className="p-8 text-center">
           <Lock className="mx-auto mb-4 h-10 w-10 text-amber-700" />
-          <h1 className="text-xl font-extrabold text-navy">هذا الاختبار مغلق</h1>
-          <p className="mt-2 text-sm text-muted">اشترِ باقة الأسئلة أو الاشتراك المناسب لفتحه.</p>
-          <Link to="/app/purchases" className="mt-6 inline-block"><Button>عرض الباقات</Button></Link>
+          <h1 className="text-xl font-extrabold text-navy">??? ???????? ????</h1>
+          <p className="mt-2 text-sm text-muted">{lockedExam?.title ? <>?? ????? ???? �<span className="font-bold text-navy">{lockedExam.title}</span>� ????.</> : '?? ????? ???? ??? ???????? ????.'}</p>
+          {(context?.lessonId || context?.courseId) && (
+            <Link to={context.lessonId ? `/app/lesson/${context.lessonId}` : `/app/course/${context.courseId}`} className="mt-3 inline-block text-sm font-bold text-teal-dark hover:underline">
+              ?????? ??? ??????? ???????
+            </Link>
+          )}
+        </Card>
+
+        <Card className="p-6">
+          <h2 className="text-base font-extrabold text-navy">??? ???? ?????????</h2>
+          {products.length > 0 ? (
+            <div className="mt-4 space-y-3">
+              <p className="text-sm text-muted">????? ?? ???? ??????? ???????? ???? ????????? ?? ???? ??? ????? ????????.</p>
+              {products.map((product) => (
+                <div key={product.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-canvas p-4">
+                  <div>
+                    <p className="text-sm font-bold text-navy">{product.name}</p>
+                    <p className="mt-1 text-xs text-muted">{typeLabels[product.type] ?? product.type} � {scope(product)}{product.durationDays ? ` � ${product.durationDays} ???` : ''}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm font-extrabold text-teal-dark">{(product.priceCents / 100).toFixed(0)} ?.?</span>
+                    <Link to={`/app/purchases?product=${product.id}`}><Button size="sm">????? ????</Button></Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-4 rounded-xl bg-gold-light p-4 text-sm text-amber-900">
+              <p className="font-bold">?? ???? ???? ????? ???? ???????? ??????.</p>
+              <p className="mt-1 text-xs leading-relaxed">??? ??? ??????? ????? ?? ??????? ?????? ?????? ?? ????? ???? ??????. ??? ??? ???????? ???? ?????? ?? ??? �???? ??????� ?????? ???? ???????? ?? ???? ????????.</p>
+            </div>
+          )}
+          <div className="mt-5">
+            <Link to="/app/purchases" className="inline-block"><Button variant="outline">??? ?? ???????</Button></Link>
+          </div>
         </Card>
       </div>
     );
   }
+
   if (!data) return <div className="text-sm text-rose-600">تعذّر تحميل الاختبار.</div>;
 
   const total = data.questions.length;
