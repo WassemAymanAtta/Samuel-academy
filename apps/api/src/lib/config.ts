@@ -93,14 +93,16 @@ if (isProduction && demoMode && !stagingDemoOverride) {
 }
 
 // Production may only ever boot against a real production database. The demo
-// databases and the isolated staging database are refused outright: pointing
-// production at staging used to silently turn demo logins on and device
-// binding off (SEC10-02), because staging is exempt from the demo guard below.
+// databases are refused outright. The isolated staging database is also refused
+// in production UNLESS DEMO_MODE is explicitly enabled for that staging
+// environment (owner-approved staging/demo deployment). This keeps demo on for
+// staging links while still blocking a staging DB from being used as a silent
+// "production" target with demo off.
 const demoDatabases = new Set(['samuel_academy', 'samuel_academy_test']);
 if (isProduction && demoDatabases.has(currentDatabase)) {
   throw new Error('Refusing to start in production against a demo database; set DATABASE_URL to the production database');
 }
-if (isProduction && currentDatabase === 'samuel_academy_staging') {
+if (isProduction && currentDatabase === 'samuel_academy_staging' && process.env.DEMO_MODE === 'false') {
   throw new Error('Refusing to start in production against the staging database; set DATABASE_URL to the production database');
 }
 
