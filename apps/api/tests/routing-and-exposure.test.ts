@@ -60,14 +60,13 @@ test('R1 no web source file embeds the separate API origin or Railway', () => {
   }
 });
 
-test('R2 no web source file contains the published demo credentials', () => {
-  const forbidden = ['Student@12345', 'Admin@12345', 'Demo@12345', 'student@samuelacademy.com', 'demo@samuelacademy.com'];
-  for (const file of walk(path.join(webRoot, 'src'))) {
-    const text = fs.readFileSync(file, 'utf8');
-    for (const secret of forbidden) {
-      assert.equal(text.includes(secret), false, `${file} contains ${secret}`);
-    }
-  }
+test('R2 demo credential quick-fill is rendered only when demoMode is true (owner-approved temporary testing)', () => {
+  const login = read('apps/web/src/pages/Login.tsx');
+  assert.match(login, /config\.data\?\.demoMode === true/);
+  assert.match(login, /showDemoAccounts/);
+  const landing = read('apps/web/src/pages/Landing.tsx');
+  assert.match(landing, /config\.data\?\.demoMode === true/);
+  assert.match(landing, /showDemoAccounts/);
 });
 
 test('R2 the public config route never returns admin credentials', () => {

@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft, BadgeCheck, BookOpen, CheckCircle2, ClipboardCheck, Code2, GraduationCap, PlayCircle, Sparkles, Wallet } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, BookOpen, CheckCircle2, ClipboardCheck, Code2, GraduationCap, PlayCircle, ShieldCheck, Sparkles, Wallet } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { Badge, Button, Card } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../context/ThemeContext';
+import { usePublicConfig } from '../hooks/usePublicConfig';
 
 const features = [
   { icon: BookOpen, title: 'محتوى منظّم', text: 'مادة ← كورس ← وحدة ← درس، مع تقدّم واضح لكل خطوة.' },
@@ -14,6 +15,8 @@ const features = [
 
 export default function Landing() {
   const { user } = useAuth();
+  const config = usePublicConfig();
+  const showDemoAccounts = config.data?.demoMode === true;
   const home = user?.role === 'ADMIN' ? '/admin' : '/app';
 
   return (
@@ -22,7 +25,7 @@ export default function Landing() {
         <Logo />
         <nav className="hidden items-center gap-7 text-sm font-bold text-slate-500 md:flex">
           <a href="#features" className="hover:text-navy">المميزات</a>
-          <a href="#demo" className="hover:text-navy">الحسابات التجريبية</a>
+          {showDemoAccounts && <a href="#demo" className="hover:text-navy">الحسابات التجريبية</a>}
           <a href="#content" className="hover:text-navy">المحتوى</a>
         </nav>
         <div className="flex items-center gap-2">
@@ -102,6 +105,33 @@ export default function Landing() {
           </div>
         </div>
       </section>
+
+      {showDemoAccounts && (
+        <section id="demo" className="mx-auto max-w-7xl px-5 py-16 md:px-9">
+          <Card className="p-7">
+            <div className="flex items-start gap-4">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold-light text-amber-800"><ShieldCheck className="h-5 w-5" /></div>
+              <div className="flex-1">
+                <h2 className="text-xl font-extrabold text-navy">حسابات تجريبية جاهزة</h2>
+                <p className="mt-1 text-sm text-muted">هذه بيانات تجريبية محلية للتجربة فقط — لا تستخدمها في إنتاج حقيقي.</p>
+                <div className="mt-5 grid gap-3 md:grid-cols-2">
+                  {[
+                    { role: 'طالب', email: 'student@samuelacademy.com', pass: 'Student@12345', to: '/login' },
+                    { role: 'مدير / معلم', email: 'admin@samuelacademy.com', pass: 'Admin@12345', to: '/login' },
+                  ].map((a) => (
+                    <div key={a.role} className="rounded-xl border border-slate-200 bg-canvas p-4">
+                      <p className="text-sm font-extrabold text-navy">{a.role}</p>
+                      <p dir="ltr" className="code-ltr mt-1 text-left text-xs text-slate-600">{a.email}</p>
+                      <p dir="ltr" className="code-ltr text-left text-xs text-slate-600">{a.pass}</p>
+                      <Link to={a.to} className="mt-3 inline-flex text-xs font-bold text-teal-dark hover:underline">تسجيل الدخول ←</Link>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </Card>
+        </section>
+      )}
 
       <section id="content" className="mx-auto max-w-7xl px-5 py-16 md:px-9">
         <div className="grid gap-6 md:grid-cols-2">

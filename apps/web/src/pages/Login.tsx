@@ -5,9 +5,17 @@ import { Logo } from '../components/Logo';
 import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { Alert, Button, Card, Field, TextInput } from '../components/ui';
 import { errorMessage, useAuth } from '../context/AuthContext';
+import { usePublicConfig } from '../hooks/usePublicConfig';
+
+const demoAccounts = [
+  { label: 'طالب', email: 'student@samuelacademy.com', password: 'Student@12345' },
+  { label: 'مدير / معلم', email: 'admin@samuelacademy.com', password: 'Admin@12345' },
+];
 
 export default function Login() {
   const { login, loginWithGoogle } = useAuth();
+  const config = usePublicConfig();
+  const showDemoAccounts = config.data?.demoMode === true;
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -62,9 +70,30 @@ export default function Login() {
         <Logo />
         <h1 className="mt-10 text-3xl font-extrabold leading-snug text-navy">أهلاً بعودتك 👋</h1>
         <p className="mt-4 max-w-md text-sm leading-loose text-muted">سجّل الدخول لمتابعة دروسك، مراجعة درجاتك، أو إدارة المحتوى والطلبات من لوحة التحكم.</p>
-        <p className="mt-9 max-w-md rounded-xl bg-gold-light p-3 text-xs leading-relaxed text-amber-900">
-          الحسابات الجديدة تبدأ بحالة <strong>Pending</strong> ولا يمكن تسجيل الدخول قبل موافقة الإدارة.
-        </p>
+
+        {showDemoAccounts ? (
+          <div className="mt-9 space-y-3">
+            <p className="mb-4 text-xs font-extrabold text-slate-500">حسابات تجريبية سريعة</p>
+            {demoAccounts.map((account) => (
+              <button
+                key={account.email}
+                onClick={() => { setEmail(account.email); setPassword(account.password); }}
+                className="flex w-full items-start justify-between rounded-xl border border-slate-200 bg-white p-4 text-right transition hover:border-teal/40 hover:shadow-sm"
+              >
+                <div>
+                  <p className="text-xs font-bold text-teal-dark">حساب {account.label} التجريبي · DEMO</p>
+                  <p dir="ltr" className="code-ltr mt-1 text-left text-xs text-slate-500">{account.email}</p>
+                  <p dir="ltr" className="code-ltr text-left text-xs text-slate-500">{account.password}</p>
+                </div>
+                <span className="rounded-lg bg-gold-light px-2.5 py-1 text-[10px] font-extrabold text-amber-800">DEMO</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-9 max-w-md rounded-xl bg-gold-light p-3 text-xs leading-relaxed text-amber-900">
+            الحسابات الجديدة تبدأ بحالة <strong>Pending</strong> ولا يمكن تسجيل الدخول قبل موافقة الإدارة.
+          </p>
+        )}
       </div>
 
       <Card className="p-7 md:p-9">
@@ -95,6 +124,25 @@ export default function Login() {
         </form>
 
         <GoogleAuthButton onCredential={(credential) => void googleSignIn(credential)} disabled={loading} />
+
+        {showDemoAccounts && (
+          <div className="mt-6 grid gap-2 md:hidden">
+            <p className="text-[11px] font-extrabold text-slate-500">حسابات تجريبية سريعة</p>
+            {demoAccounts.map((account) => (
+              <button
+                key={account.email}
+                onClick={() => { setEmail(account.email); setPassword(account.password); }}
+                className="flex items-center justify-between rounded-lg border border-slate-200 bg-canvas p-3 text-right transition hover:border-teal/40"
+              >
+                <div>
+                  <span className="block text-[11px] font-bold text-teal-dark">حساب {account.label}</span>
+                  <span dir="ltr" className="code-ltr text-[11px] text-slate-500">{account.email} / {account.password}</span>
+                </div>
+                <span className="shrink-0 rounded-lg bg-gold-light px-2.5 py-1 text-[10px] font-extrabold text-amber-800">DEMO</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <p className="mt-7 text-center text-sm text-muted">ليس لديك حساب؟ <Link to="/register" className="font-extrabold text-teal-dark hover:underline">أنشئ حساب طالب</Link></p>
       </Card>
