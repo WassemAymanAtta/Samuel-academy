@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePublicConfig } from '../hooks/usePublicConfig';
+import { useI18n } from '../i18n';
 
 interface GoogleAccounts {
   accounts: {
@@ -19,16 +20,13 @@ declare global {
 const SCRIPT_ID = 'google-gsi-client';
 const SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 
-function loadGoogleScript(): Promise<void> {
+function loadGoogleScript(msg: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (window.google?.accounts?.id) {
-      resolve();
-      return;
-    }
+    if (window.google?.accounts?.id) { resolve(); return; }
     const existing = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null;
     if (existing) {
       existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error('تعذّر تحميل خدمة جوجل')), { once: true });
+      existing.addEventListener('error', () => reject(new Error(msg)), { once: true });
       return;
     }
     const script = document.createElement('script');
@@ -37,7 +35,7 @@ function loadGoogleScript(): Promise<void> {
     script.async = true;
     script.defer = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error('تعذّر تحميل خدمة جوجل'));
+    script.onerror = () => reject(new Error(msg));
     document.head.appendChild(script);
   });
 }
@@ -47,12 +45,10 @@ interface Props {
   disabled?: boolean;
 }
 
-/**
- * Google Identity Services button. Renders nothing until the API exposes a
- * client id, so the demo keeps working before OAuth is configured.
- */
+/** Google Identity Services button. Renders nothing until the API exposes a client id. */
 export function GoogleAuthButton({ onCredential, disabled }: Props) {
   const { data } = usePublicConfig();
+  const { t, lang } = useI18n();
   const clientId = data?.googleClientId?.trim() ?? '';
   const holder = useRef<HTMLDivElement>(null);
   const callback = useRef(onCredential);
@@ -63,8 +59,7 @@ export function GoogleAuthButton({ onCredential, disabled }: Props) {
   useEffect(() => {
     if (!clientId) return;
     let cancelled = false;
-
-    loadGoogleScript()
+    loadGoogleScript(t('auth.googleLoadFailed'))
       .then(() => {
         if (cancelled || !holder.current || !window.google?.accounts?.id) return;
         window.google.accounts.id.initialize({
@@ -83,19 +78,14 @@ export function GoogleAuthButton({ onCredential, disabled }: Props) {
           size: 'large',
           shape: 'pill',
           text: 'continue_with',
-          logo_alignment: 'right',
-          locale: 'ar',
+          logo_alignment: lang === 'ar' ? 'right' : 'left',
+          locale: lang,
           width: 320,
         });
       })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [clientId]);
+      .catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  }, [clientId, lang]);
 
   if (!clientId) return null;
 
@@ -103,19 +93,13 @@ export function GoogleAuthButton({ onCredential, disabled }: Props) {
     <div className="mt-6">
       <div className="mb-4 flex items-center gap-3 text-xs font-bold text-muted">
         <span className="h-px flex-1 bg-line" />
-        أو
+        {t('auth.or')}
         <span className="h-px flex-1 bg-line" />
       </div>
       <div className="flex min-h-[44px] justify-center" ref={holder} aria-busy={!failed} />
-      {failed && (
-        <p className="mt-2 text-center text-xs font-bold text-rose-600">
-          تعذّر تحميل زر جوجل. حدّث الصفحة أو استخدم البريد وكلمة المرور.
-        </p>
-      )}
-      {disabled && <p className="mt-2 text-center text-xs text-muted">انتظر انتهاء العملية الحالية…</p>}
-      <p className="mt-3 text-center text-[11px] leading-relaxed text-muted">
-        التسجيل بجوجل ينشئ حساب طالب بحالة Pending، ويُفعّل بعد موافقة الإدارة.
-      </p>
+      {failed && <p className="mt-2 text-center text-xs font-bold text-rose-600">{t('auth.googleLoadFailed')}</p>}
+      {disabled && <p className="mt-2 text-center text-xs text-muted">{t('auth.googleDisabled')}</p>}
+      <p className="mt-3 text-center text-[11px] leading-relaxed text-muted">{t('auth.googlePendingNote')}</p>
     </div>
   );
 }

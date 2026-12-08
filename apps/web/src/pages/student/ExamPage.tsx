@@ -1,342 +1,132 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CheckCircle2, ClipboardList, Lock, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Lock, Send, XCircle } from 'lucide-react';
 import { ApiError, api, queryKeys } from '../../lib/api';
-import { Alert, Badge, Button, Card, Spinner } from '../../components/ui';
+import { Alert, Badge, Button, Card, Spinner, TextInput } from '../../components/ui';
 import { useI18n } from '../../i18n';
 
-interface Question {
-  id: string; type: 'MCQ' | 'TRUE_FALSE' | 'MULTIPLE_SELECT' | 'SHORT_ANSWER';
-  prompt: string; points: number; options: Array<{ id: string; text: string }>;
-}
-interface ExamData {
-  exam: {
-    id: string; title: string; description: string | null; passingScore: number;
-    timeLimitMinutes: number | null; maxAttempts: number | null;
-    courseTitle: string; questionCount: number;
-  };
-  questions: Question[];
-  attempts: Array<{ id: string; score?: number; maxScore?: number; passed?: boolean; submittedAt: string }>;
-}
-interface SessionData {
-  id: string;
-  status: 'active' | 'submitted' | 'abandoned' | 'expired';
-  startedAt: string;
-  expiresAt: string | null;
-  idempotencyKey: string | null;
-}
-interface StartResult {
-  session: SessionData;
-  exam: { maxAttempts: number | null; timeLimitMinutes: number | null };
-  serverNow: string;
-  attempt?: { id: string; submittedAt: string };
-}
-interface CheckResult {
-  correct: boolean | null;
-  locked: boolean;
-  strikes: number;
-  answered: number;
-}
-interface Result {
-  attempt: { id: string; score?: number; maxScore?: number; percent?: number; passed?: boolean; submittedAt?: string };
-  feedback?: Array<{ questionId: string; prompt: string }>;
-  passingScore?: number;
-  repeated?: boolean;
-  message?: string;
-}
+interface Question { id: string; type: 'MCQ' | 'TRUE_FALSE' | 'MULTIPLE_SELECT' | 'SHORT_ANSWER'; prompt: string; points: number; options?: string[]; config?: { options?: string[] } }
+interface ExamData { exam: { id: string; title: string; description: string | null; published: boolean; timeLimitMinutes: number | null; maxAttempts: number | null; passingScore: number; questionCount: number; questions?: Question[] }; canAccess: boolean; context?: { lessonId?: string | null; courseId?: string | null; courseTitle?: string | null }; unlockProducts?: Array<{ id: string; name: string; priceCents: number; type: string; durationDays: number | null }>; attempts: Array<{ id: string; score?: number; maxScore?: number; passed?: boolean; submittedAt: string; attemptNumber?: number; status?: string; remainingSeconds?: number | null }>; attemptLimit?: { maxAttempts: number | null; usedAttempts: number; remainingAttempts: number | null; canStart: boolean } }
+interface AttemptResult { id: string; status?: string; score?: number; maxScore?: number; percent?: number; passed?: boolean; passingScore?: number; pendingManual?: number; message?: string; feedback?: Array<{ questionId: string; type?: string; prompt?: string; points?: number; options?: string[]; chosen?: unknown; correct?: boolean; earned?: number; correctAnswer?: unknown; explanation?: string | null }>; submittedAt?: string }
+interface ExamSessionState { sessionToken: string; attemptId: string; status: string; startedAt: string; deadlineAt?: string | null; remainingSeconds?: number | null; answers: Record<string, unknown>; questionOrder?: string[]; strikes: number; maxStrikes: number; attemptNumber?: number }
+type AnswerMap = Record<string, unknown>;
 
-const typeLabels = { MCQ: 'اختيار من متعدد', TRUE_FALSE: 'صح / خطأ', MULTIPLE_SELECT: 'اختيار متعدد', SHORT_ANSWER: 'إجابة قصيرة' };
-const AUTO_SUBMIT_LEAD_MS = 3000;
+const choiceKey = (choice: string, index: number) => /^[A-Da-d]$/.test(choice.trim()) ? choice.trim().toUpperCase() : String.fromCharCode(65 + index);
+const typeLabelKey: Record<Question['type'], string> = { MCQ: 'student.examType.MCQ', TRUE_FALSE: 'student.examType.TRUE_FALSE', MULTIPLE_SELECT: 'student.examType.MULTIPLE_SELECT', SHORT_ANSWER: 'student.examType.SHORT_ANSWER' };
 
 export default function ExamPage() {
   const { t } = useI18n();
   const { id } = useParams();
   const queryClient = useQueryClient();
-  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
-  const [session, setSession] = useState<SessionData | null>(null);
-  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
-  const [error, setError] = useState('');
-  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [attempt, setAttempt] = useState<ExamSessionState | null>(null);
+  const [answers, setAnswers] = useState<AnswerMap>({});
   const [current, setCurrent] = useState(0);
-  const [checked, setChecked] = useState<Record<string, boolean | null>>({});
+  const [checkedQuestions, setCheckedQuestions] = useState<Record<string, boolean>>({});
   const [strikes, setStrikes] = useState(0);
-  // Server clock offset keeps the countdown honest even when the browser clock
-  // is ahead/behind. A small lead lets the auto-submit reach the server before
-  // the session actually expires.
-  const [clockOffsetMs, setClockOffsetMs] = useState(0);
-  const autoSubmittedRef = useRef(false);
+  const [sessionNotice, setSessionNotice] = useState('');
+  const [serverRemainingSeconds, setServerRemainingSeconds] = useState<number | null>(null);
+  const [syncTick, setSyncTick] = useState(0);
+  const [result, setResult] = useState<AttemptResult | null>(null);
+  const [error, setError] = useState('');
 
-  const { data, isLoading, error: loadError } = useQuery({
-    queryKey: queryKeys.exam(id!),
-    queryFn: () => api.get<ExamData>(`/api/exams/${id}`),
-    enabled: !!id,
-  });
+  const { data, isLoading, isError } = useQuery({ queryKey: queryKeys.exam(id!), queryFn: () => api.get<ExamData>(`/api/exams/${id}`), enabled: !!id });
+  const totalQuestions = data?.exam.questions?.length ?? 0;
+  const question = data?.exam.questions?.[current];
 
-  useEffect(() => {
-    if (!session?.expiresAt || result) return;
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [session?.expiresAt, result]);
+  useEffect(() => { if (totalQuestions === 0) { if (current !== 0) setCurrent(0); return; } if (current > totalQuestions - 1) setCurrent(totalQuestions - 1); }, [current, totalQuestions]);
 
   const start = useMutation({
-    mutationFn: () => {
-      const key = crypto.randomUUID();
-      return api.post<StartResult>(`/api/exams/${id}/attempts/start`, undefined, {
-        'Idempotency-Key': key,
-      }).then((response) => ({ ...response, key }));
+    mutationFn: () => api.post<{ attempt: ExamSessionState }>(`/api/exams/${id}/start`),
+    onSuccess: (res) => {
+      setAttempt(res.attempt); setAnswers((res.attempt.answers ?? {}) as AnswerMap); setCheckedQuestions({}); setStrikes(res.attempt.strikes ?? 0); setServerRemainingSeconds(res.attempt.remainingSeconds ?? null); setSyncTick(0); setCurrent(0); setResult(null); setError(''); setSessionNotice('');
+      if (res.attempt.attemptNumber && res.attempt.attemptNumber > 1) setSessionNotice(t('student.resumeNotice'));
     },
-    onSuccess: ({ session: next, key, attempt, serverNow }) => {
-      setAnswers({});
-      setResult(null);
-      setError('');
-      setCurrent(0);
-      setChecked({});
-      setStrikes(0);
-      setNowMs(Date.now());
-      setClockOffsetMs(new Date(serverNow).getTime() - Date.now());
-      autoSubmittedRef.current = false;
-      queryClient.invalidateQueries({ queryKey: queryKeys.exam(id!) });
-
-      if (next.status === 'active') {
-        setSession(next);
-        setIdempotencyKey(key);
-        setSessionNotice(null);
-        return;
-      }
-
-      // Idempotent replay of an old session must not become an active exam.
-      // The server already returned the original state; clear local session state
-      // and let the student start again with a fresh Idempotency-Key.
-      setSession(null);
-      setIdempotencyKey(null);
-      if (next.status === 'submitted') {
-        setSessionNotice(
-          attempt?.id
-            ? `هذه الجلسة تم إرسالها بالفعل (${attempt.id}). ابدأ جلسة جديدة بمفتاح طلب جديد.`
-            : 'هذه الجلسة تم إرسالها بالفعل. ابدأ جلسة جديدة بمفتاح طلب جديد.',
-        );
-      } else if (next.status === 'abandoned') {
-        setSessionNotice('هذه الجلسة ملغاة. ابدأ جلسة جديدة بمفتاح طلب جديد.');
-      } else {
-        setSessionNotice('انتهت صلاحية هذه الجلسة. ابدأ جلسة جديدة بمفتاح طلب جديد.');
-      }
-    },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر بدء الاختبار'),
+    onError: (err) => { const apiErr = err instanceof ApiError ? err : null; const body = apiErr?.body as { attemptId?: string } | null; if (apiErr?.status === 409 && body?.attemptId) { setSessionNotice(t('student.resumeNotice')); queryClient.invalidateQueries({ queryKey: queryKeys.exam(id!) }); } setError(apiErr?.message ?? t('student.startError')); },
   });
 
-  const abandon = useMutation({
-    mutationFn: () => api.post(`/api/exams/${id}/attempts/session/abandon`, { sessionId: session!.id }),
-    onSuccess: () => {
-      autoSubmittedRef.current = false;
-      setSession(null);
-      setIdempotencyKey(null);
-      setAnswers({});
-      setResult(null);
-      setChecked({});
-      setStrikes(0);
-      setCurrent(0);
-      setError('');
-      setSessionNotice('تم إلغاء الجلسة. لا يمكن استئنافها، وتُحتسب ضمن محاولاتك إذا كان حد المحاولات مفعّلًا.');
-      queryClient.invalidateQueries({ queryKey: queryKeys.exam(id!) });
-    },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر إلغاء الجلسة'),
+  useEffect(() => { if (!attempt || !data) return; const saved = attempt.strikes ?? 0; if (strikes > saved) save.mutate({ strikes }); }, [attempt?.attemptId, data?.exam.id, strikes]);
+
+  const save = useMutation({ mutationFn: (payload: { answers?: AnswerMap; strikes?: number }) => api.patch(`/api/attempts/${attempt!.attemptId}/save`, { sessionToken: attempt!.sessionToken, ...payload }), onSuccess: (res) => { const next = (res as { attempt?: Partial<ExamSessionState> }).attempt; if (!next) return; setAttempt((cur) => (cur ? { ...cur, ...next } : cur)); if (typeof next.remainingSeconds === 'number') { setServerRemainingSeconds(next.remainingSeconds); setSyncTick(0); } }, onError: (err) => { const apiErr = err instanceof ApiError ? err : null; const body = apiErr?.body as { reason?: string } | null; if (apiErr?.status === 401) setSessionNotice(t('student.sessionExpired')); else if (apiErr?.status === 409 && body?.reason === 'EXPIRED') setSessionNotice(t('student.sessionExpired')); else if (apiErr?.status === 409) setSessionNotice(t('student.resumeNotice')); } });
+
+  const check = useMutation({
+    mutationFn: (payload: { questionId: string; answer: unknown; strikes: number }) => api.post<{ correct: boolean; strikes: number; maxStrikes: number }>(`/api/attempts/${attempt!.attemptId}/check`, { sessionToken: attempt!.sessionToken, ...payload }),
+    onSuccess: (res, vars) => { setCheckedQuestions((cur) => ({ ...cur, [vars.questionId]: true })); setStrikes(res.strikes); setAttempt((cur) => (cur ? { ...cur, strikes: res.strikes, maxStrikes: res.maxStrikes } : cur)); },
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('student.submitError')),
   });
 
   const submit = useMutation({
-    mutationFn: () => api.post<Result>(`/api/exams/${id}/attempts`, {
-      sessionId: session!.id,
-      answers,
-    }, {
-      'Idempotency-Key': idempotencyKey!,
-    }),
-    onSuccess: (value) => {
-      setResult(value);
-      setSession(null);
-      setIdempotencyKey(null);
-      queryClient.invalidateQueries({ queryKey: queryKeys.exam(id!) });
-      queryClient.invalidateQueries({ queryKey: ['my-attempts'] });
-      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
-    },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر إرسال الإجابات'),
+    mutationFn: () => api.post<{ attempt: AttemptResult }>(`/api/attempts/${attempt!.attemptId}/submit`, { sessionToken: attempt!.sessionToken, answers, strikes }),
+    onSuccess: (res) => { setResult(res.attempt); setAttempt(null); queryClient.invalidateQueries({ queryKey: queryKeys.exam(id!) }); queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }); },
+    onError: (err) => { const apiErr = err instanceof ApiError ? err : null; const body = apiErr?.body as { reason?: string } | null; if (apiErr?.status === 409 && body?.reason === 'EXPIRED') { setAttempt(null); setSessionNotice(t('student.sessionExpired')); } setError(apiErr?.message ?? t('student.submitError')); },
   });
 
-  const check = useMutation({
-    mutationFn: (payload: { questionId: string; answer: string | string[] }) =>
-      api.post<CheckResult>(`/api/exams/${id}/attempts/check`, {
-        sessionId: session!.id,
-        questionId: payload.questionId,
-        answer: payload.answer,
-      }),
-    onSuccess: (value, payload) => {
-      setChecked((prev) => ({ ...prev, [payload.questionId]: value.correct }));
-      setStrikes(value.strikes);
-    },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر التحقق من الإجابة'),
+  const abandon = useMutation({
+    mutationFn: () => api.post(`/api/attempts/${attempt!.attemptId}/abandon`, { sessionToken: attempt!.sessionToken }),
+    onSuccess: () => { setAttempt(null); setResult(null); setAnswers({}); setCheckedQuestions({}); setStrikes(0); setServerRemainingSeconds(null); setSyncTick(0); setSessionNotice(''); queryClient.invalidateQueries({ queryKey: queryKeys.exam(id!) }); },
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('student.abandonError')),
   });
 
-  useEffect(() => {
-    if (!session?.expiresAt || result || autoSubmittedRef.current || submit.isPending) return;
-    const deadline = new Date(session.expiresAt).getTime();
-    if (deadline - (nowMs + clockOffsetMs) > AUTO_SUBMIT_LEAD_MS) return;
-    autoSubmittedRef.current = true;
-    submit.mutate();
-  }, [session?.expiresAt, nowMs, clockOffsetMs, result, submit]);
+  const setAnswer = useCallback((questionId: string, value: unknown) => { setAnswers((current) => { const next = { ...current, [questionId]: value }; if (attempt) save.mutate({ answers: next }); return next; }); }, [attempt?.attemptId]);
+
+  useEffect(() => { if (!attempt || serverRemainingSeconds === null || serverRemainingSeconds <= 0) return; const timer = window.setInterval(() => setSyncTick((v) => v + 1), 1000); return () => window.clearInterval(timer); }, [attempt?.attemptId, serverRemainingSeconds]);
+  const secondsLeft = serverRemainingSeconds === null ? null : Math.max(0, serverRemainingSeconds - syncTick);
+  const autoSubmitted = useRef(false);
+  useEffect(() => { if (secondsLeft === 0 && attempt && !submit.isPending && !autoSubmitted.current) { autoSubmitted.current = true; submit.mutate(); } if (secondsLeft !== 0) autoSubmitted.current = false; }, [secondsLeft, attempt, submit.isPending]);
 
   if (isLoading) return <Spinner />;
+  if (isError) return <div className="text-sm text-rose-600">{t('student.examLoadError')}</div>;
+  if (!data) return <div className="text-sm text-rose-600">{t('student.examLoadError')}</div>;
 
-  if (loadError instanceof ApiError && loadError.code === 'CONTENT_LOCKED') {
-    const body = (loadError.body ?? {}) as {
-      exam?: { id: string; title: string; description: string | null };
-      context?: { courseId: string | null; courseTitle: string | null; lessonId: string | null };
-      unlockProducts?: Array<{ id: string; name: string; description: string | null; type: string; priceCents: number; durationDays: number | null; exam?: { title: string } | null; course?: { title: string } | null; unit?: { title: string } | null; lesson?: { title: string } | null; subject?: { name: string } | null }>;
-    };
-    const lockedExam = body.exam;
-    const products = body.unlockProducts ?? [];
-    const context = body.context;
-    const typeLabels: Record<string, string> = { MONTHLY: '?????? ????', TERM: '?????? ????', UNIT: '????', LESSON: '???', EXAM_PACKAGE: '???? ??????' };
-    const scope = (p: (typeof products)[number]) => p.exam?.title ?? p.lesson?.title ?? p.unit?.title ?? p.course?.title ?? p.subject?.name ?? '?? ???????';
+  if (!data.canAccess) {
+    const products = data.unlockProducts ?? [];
     return (
-      <div className="mx-auto max-w-2xl animate-fade-up space-y-5">
+      <div className="mx-auto max-w-2xl animate-fade-up">
+        <Link to="/app/catalog" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> {t('nav.catalog')}</Link>
         <Card className="p-8 text-center">
-          <Lock className="mx-auto mb-4 h-10 w-10 text-amber-700" />
-          <h1 className="text-xl font-extrabold text-navy">??? ???????? ????</h1>
-          <p className="mt-2 text-sm text-muted">{lockedExam?.title ? <>?? ????? ???? �<span className="font-bold text-navy">{lockedExam.title}</span>� ????.</> : '?? ????? ???? ??? ???????? ????.'}</p>
-          {(context?.lessonId || context?.courseId) && (
-            <Link to={context.lessonId ? `/app/lesson/${context.lessonId}` : `/app/course/${context.courseId}`} className="mt-3 inline-block text-sm font-bold text-teal-dark hover:underline">
-              ?????? ??? ??????? ???????
-            </Link>
-          )}
-        </Card>
-
-        <Card className="p-6">
-          <h2 className="text-base font-extrabold text-navy">??? ???? ?????????</h2>
-          {products.length > 0 ? (
-            <div className="mt-4 space-y-3">
-              <p className="text-sm text-muted">????? ?? ???? ??????? ???????? ???? ????????? ?? ???? ??? ????? ????????.</p>
-              {products.map((product) => (
-                <div key={product.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-canvas p-4">
-                  <div>
-                    <p className="text-sm font-bold text-navy">{product.name}</p>
-                    <p className="mt-1 text-xs text-muted">{typeLabels[product.type] ?? product.type} � {scope(product)}{product.durationDays ? ` � ${product.durationDays} ???` : ''}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm font-extrabold text-teal-dark">{(product.priceCents / 100).toFixed(0)} ?.?</span>
-                    <Link to={`/app/purchases?product=${product.id}`}><Button size="sm">????? ????</Button></Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="mt-4 rounded-xl bg-gold-light p-4 text-sm text-amber-900">
-              <p className="font-bold">?? ???? ???? ????? ???? ???????? ??????.</p>
-              <p className="mt-1 text-xs leading-relaxed">??? ??? ??????? ????? ?? ??????? ?????? ?????? ?? ????? ???? ??????. ??? ??? ???????? ???? ?????? ?? ??? �???? ??????� ?????? ???? ???????? ?? ???? ????????.</p>
-            </div>
-          )}
-          <div className="mt-5">
-            <Link to="/app/purchases" className="inline-block"><Button variant="outline">??? ?? ???????</Button></Link>
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gold-light text-gold"><Lock className="h-7 w-7" /></div>
+          <h1 className="mt-5 text-xl font-extrabold text-navy">{data.exam.title}</h1>
+          <p className="mt-2 text-sm text-muted">{data.exam.description || t('student.lessonLocked')}</p>
+          {data.context?.courseTitle && <p className="mt-3 text-xs font-bold text-teal-dark">{t('student.course')}: {data.context.courseTitle}</p>}
+          <div className="mt-6 space-y-2 text-right">
+            <h2 className="text-sm font-extrabold text-navy">{t('student.availablePlans')}</h2>
+            {products.length === 0 ? <p className="text-sm text-muted">{t('student.noPlans')}</p> : products.map((p) => (
+              <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl bg-canvas px-4 py-3 text-sm">
+                <div><p className="font-bold text-navy">{p.name}</p><p className="text-xs text-muted">{p.durationDays ? t('student.durationDays').replace('{n}', String(p.durationDays)) : t('student.lifetime')}</p></div>
+                <div className="flex items-center gap-3"><span className="font-extrabold text-teal-dark">{(p.priceCents / 100).toLocaleString('en-US')} EGP</span><Link to={`/app/purchases?product=${encodeURIComponent(p.id)}`}><Button size="sm" variant="teal">{t('student.subscribeNow')}</Button></Link></div>
+              </div>
+            ))}
           </div>
+          <Link to="/app/purchases" className="mt-6 inline-block"><Button variant="outline">{t('student.goToPurchases')}</Button></Link>
         </Card>
       </div>
     );
-  }
-
-  if (!data) return <div className="text-sm text-rose-600">تعذّر تحميل الاختبار.</div>;
-
-  const total = data.questions.length;
-  const answeredCount = data.questions.filter((question) => {
-    const value = answers[question.id];
-    return Array.isArray(value) ? value.length > 0 : Boolean(value && String(value).trim());
-  }).length;
-  const secondsLeft = session?.expiresAt
-    ? Math.max(0, Math.ceil((new Date(session.expiresAt).getTime() - (nowMs + clockOffsetMs)) / 1000))
-    : null;
-  const expired = secondsLeft === 0;
-  const question = data.questions[Math.min(current, Math.max(total - 1, 0))];
-  const questionChecked = question ? question.id in checked : false;
-  const questionCorrect = question ? checked[question.id] : undefined;
-  const currentAnswer = question ? answers[question.id] : undefined;
-  const hasAnswer = Array.isArray(currentAnswer)
-    ? currentAnswer.length > 0
-    : Boolean(currentAnswer && String(currentAnswer).trim());
-  const isLast = current >= total - 1;
-
-  function requestAbandon() {
-    if (window.confirm('سيتم إلغاء جلسة الاختبار وفقدان جميع الإجابات الحالية. هل أنت متأكد؟')) {
-      abandon.mutate();
-    }
-  }
-
-  function setSingle(questionId: string, value: string) {
-    setAnswers((prev) => ({ ...prev, [questionId]: value }));
-  }
-  function toggleMulti(questionId: string, value: string) {
-    setAnswers((prev) => {
-      const currentValues = (prev[questionId] as string[] | undefined) ?? [];
-      return { ...prev, [questionId]: currentValues.includes(value) ? currentValues.filter((v) => v !== value) : [...currentValues, value] };
-    });
-  }
-
-  function checkCurrent() {
-    if (!question || !hasAnswer || questionChecked || check.isPending) return;
-    check.mutate({ questionId: question.id, answer: currentAnswer! });
-  }
-
-  function advance() {
-    if (!isLast) {
-      setCurrent((value) => value + 1);
-      return;
-    }
-    if (!submit.isPending && !expired) submit.mutate();
   }
 
   if (result) {
-    const { attempt } = result;
-    const hasScore = attempt.score !== undefined && attempt.maxScore !== undefined;
     return (
       <div className="mx-auto max-w-4xl animate-fade-up">
-        <Link to="/app/results" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> كل الدرجات</Link>
+        <Link to="/app/results" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> {t('student.backToResults')}</Link>
         <Card className="overflow-hidden">
-          <div className={`p-7 text-white ${attempt.passed ? 'bg-teal-dark' : hasScore ? 'bg-rose-700' : 'bg-navy'}`}>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-bold text-white/80">{hasScore ? 'نتيجة الاختبار' : 'تم تسجيل المحاولة'}</p>
-                <h1 className="mt-1 text-2xl font-extrabold">{data.exam.title}</h1>
-              </div>
-              {hasScore && (
-                <div className="text-left">
-                  <p className="text-4xl font-extrabold">{attempt.percent}%</p>
-                  <p className="code-ltr text-sm text-white/80">{attempt.score} / {attempt.maxScore}</p>
-                </div>
-              )}
-            </div>
-            <p className="mt-4 text-sm font-bold">
-              {hasScore
-                ? (attempt.passed
-                    ? 'مبروك، نجحت في الاختبار! 🎉'
-                    : `لم تصل لدرجة النجاح (${result.passingScore ?? data.exam.passingScore}%). حاول مرة أخرى.`)
-                : (result.message ?? 'لا يتم عرض درجات المحاولات المتكررة.')}
-            </p>
-            {!result.repeated && strikes > 0 && (
-              <p className="mt-1 text-sm font-bold text-white/90">عدد الإجابات غير الصحيحة أثناء الاختبار: {strikes}</p>
-            )}
+          <div className={`p-8 text-center text-white ${result.passed ? 'bg-teal' : 'bg-navy'}`}>
+            <p className="text-sm font-bold text-white/80">{result.score !== undefined ? t('student.resultScore') : t('student.submitted')}</p>
+            {result.score !== undefined && <p className="mt-2 text-5xl font-extrabold">{Math.round(((result.score ?? 0) / (result.maxScore || 1)) * 100)}%</p>}
+            <p className="mt-2 text-sm">{result.score !== undefined ? (result.passed ? t('student.passedMsg') : t('student.failedMsg').replace('{score}', String(result.passingScore ?? data.exam.passingScore) + '%')) : (result.message ?? t('student.submitted'))}</p>
           </div>
           <div className="space-y-4 p-6">
-            <h2 className="font-extrabold text-navy">مراجعة الأسئلة</h2>
-            {result.feedback?.length ? (
-              result.feedback.map((item, index) => (
-                <div key={item.questionId} className="rounded-xl border border-slate-100 p-4">
-                  <p className="text-sm font-bold text-navy">{index + 1}. {item.prompt}</p>
+            <h2 className="font-extrabold text-navy">{t('student.reviewAnswers')}</h2>
+            {(result.feedback ?? []).length === 0 && <p className="text-sm text-muted">{t('student.noReview')}</p>}
+            {(result.feedback ?? []).map((item, index) => (
+              <div key={item.questionId} className="rounded-xl border border-slate-100 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-sm font-bold text-navy">{index + 1}. {item.prompt ?? ''}</p>
+                  <Badge tone={item.correct ? 'teal' : item.earned && item.earned > 0 ? 'gold' : 'rose'}>{item.earned ?? 0}/{item.points ?? 0}</Badge>
                 </div>
-              ))
-            ) : (
-              <p className="text-sm text-muted">لا توجد مراجعة تفصيلية لهذه المحاولة.</p>
-            )}
-            <div className="flex flex-wrap gap-3 pt-2">
-              <Button variant="outline" loading={start.isPending} onClick={() => start.mutate()}>محاولة جديدة</Button>
-              <Link to="/app/results"><Button variant="teal">عرض كل الدرجات</Button></Link>
+              </div>
+            ))}
+            <div className="flex gap-2 pt-2">
+              <Button onClick={() => { setResult(null); setAnswers({}); setCheckedQuestions({}); setCurrent(0); }}>{t('student.retake')}</Button>
+              <Link to="/app/catalog"><Button variant="outline">{t('student.backToCourses')}</Button></Link>
             </div>
           </div>
         </Card>
@@ -344,171 +134,107 @@ export default function ExamPage() {
     );
   }
 
-  return (
-    <div className="mx-auto max-w-4xl animate-fade-up">
-      <Link to="/app/catalog" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> العودة</Link>
-      <Card className="mb-6 overflow-hidden">
-        <div className="bg-navy p-6 text-white">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold text-teal-200">{data.exam.courseTitle}</p>
-              <h1 className="text-2xl font-extrabold">{data.exam.title}</h1>
-              <p className="mt-2 text-sm text-slate-300">{data.exam.description}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Badge tone="gold">{data.exam.questionCount} أسئلة</Badge>
-              <Badge tone="navy">نجاح: {data.exam.passingScore}%</Badge>
-              {data.exam.timeLimitMinutes && <Badge tone="slate">{data.exam.timeLimitMinutes} دقيقة</Badge>}
-              {data.exam.maxAttempts !== null && <Badge tone="slate">حد المحاولات: {data.exam.maxAttempts}</Badge>}
-            </div>
-          </div>
-        </div>
-        {data.attempts.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 p-4 text-xs">
-            <ClipboardList className="h-4 w-4 text-muted" />
-            <span className="font-bold text-muted">محاولات سابقة:</span>
-            {data.attempts.map((attempt) => (
-              <Badge key={attempt.id} tone={attempt.score === undefined ? 'slate' : attempt.passed ? 'teal' : 'rose'}>
-                {attempt.score === undefined ? 'محاولة مسجّلة' : `${attempt.score}/${attempt.maxScore} · ${attempt.passed ? 'ناجح' : 'غير ناجح'}`}
-              </Badge>
-            ))}
-          </div>
-        )}
-      </Card>
+  const total = data.exam.questions?.length ?? 0;
+  const answeredCount = (data.exam.questions ?? []).filter((q) => {
+    const a = answers[q.id];
+    if (q.type === 'MULTIPLE_SELECT') return Array.isArray(a) && a.length > 0;
+    if (q.type === 'SHORT_ANSWER') return typeof a === 'string' && a.trim().length > 0;
+    return a !== undefined && a !== null && a !== '';
+  }).length;
 
-      {(error || start.isError) && <div className="mb-5"><Alert kind="error">{error || 'تعذّر بدء الاختبار'}</Alert></div>}
-      {sessionNotice && !session && <div className="mb-5"><Alert kind="info">{sessionNotice}</Alert></div>}
-
-      {!session && (
-        <Card className="mb-6 p-6 text-center">
-          <p className="text-sm font-bold text-navy">يبدأ الوقت بعد الضغط على زر البدء، ويُحسب من سيرفر الاختبار.</p>
-          <p className="mt-2 text-xs text-muted">يظهر سؤال واحد في كل مرة. تحقق من إجابتك ثم انتقل للسؤال التالي، وكل إجابة خاطئة تُحتسب خطأ واحدًا.</p>
-          <div className="mt-4 flex flex-wrap justify-center gap-3">
-            <Button loading={start.isPending} onClick={() => start.mutate()}>{sessionNotice ? 'ابدأ جلسة جديدة' : 'ابدأ الاختبار'}</Button>
+  if (!attempt) {
+    return (
+      <div className="mx-auto max-w-3xl animate-fade-up">
+        <Link to="/app/catalog" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> {t('nav.catalog')}</Link>
+        <Card className="p-8">
+          <h1 className="text-2xl font-extrabold text-navy">{data.exam.title}</h1>
+          {data.exam.description && <p className="mt-2 text-sm text-muted">{data.exam.description}</p>}
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Badge tone="gold">{data.exam.questionCount} {t('student.questions')}</Badge>
+            <Badge tone="navy">{t('student.passing')}: {data.exam.passingScore}%</Badge>
+            {data.exam.timeLimitMinutes && <Badge tone="slate">{data.exam.timeLimitMinutes} {t('student.minutesShort')}</Badge>}
+            {data.exam.maxAttempts !== null && <Badge tone="slate">{t('student.maxAttempts')}: {data.exam.maxAttempts}</Badge>}
+          </div>
+          {data.attempts.length > 0 && <div className="mt-6 rounded-xl bg-canvas p-4 text-sm"><p className="font-bold text-navy">{t('student.attemptsUsed')}</p><div className="mt-2 space-y-1">{data.attempts.map((a) => <div key={a.id} className="flex items-center justify-between text-xs text-muted"><span>{formatAttemptDate(a.submittedAt)}</span><span>{a.score === undefined ? t('student.inProgress') : `${a.score}/${a.maxScore} • ${a.passed ? t('student.passed') : t('student.notPassed')}`}</span></div>)}</div></div>}
+          {(error || start.isError) && <div className="mt-5"><Alert kind="error">{error || t('student.startError')}</Alert></div>}
+          {sessionNotice && <div className="mt-5"><Alert kind="warning"><p className="font-bold">{sessionNotice}</p></Alert></div>}
+          <div className="mt-6 flex gap-2">
+            <Button loading={start.isPending} onClick={() => start.mutate()}>{sessionNotice ? t('student.resumeExam') : t('student.startExam')}</Button>
           </div>
         </Card>
-      )}
+      </div>
+    );
+  }
 
-      {session && !expired && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal/30 bg-teal-light/40 p-4 text-sm">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="font-bold text-teal-dark">الوقت المتبقي: {secondsLeft === null ? 'غير محدد' : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`}</span>
-            <Badge tone={strikes > 0 ? 'rose' : 'slate'}>الأخطاء: {strikes}</Badge>
+  const q = question!;
+  const currentAnswer = answers[q.id];
+  const isChecked = !!checkedQuestions[q.id];
+  const isLast = current >= total - 1;
+  const hasAnswer = q.type === 'MULTIPLE_SELECT' ? Array.isArray(currentAnswer) && currentAnswer.length > 0 : q.type === 'SHORT_ANSWER' ? typeof currentAnswer === 'string' && currentAnswer.trim().length > 0 : currentAnswer !== undefined && currentAnswer !== null && currentAnswer !== '';
+
+  function checkCurrent() { if (!q || !hasAnswer) return; check.mutate({ questionId: q.id, answer: currentAnswer, strikes }); }
+  function requestAbandon() { if (!attempt || abandon.isPending) return; if (window.confirm(t('student.confirmAbandon'))) abandon.mutate(); }
+
+  return (
+    <div className="mx-auto max-w-3xl animate-fade-up">
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-4">
+          <div><p className="text-sm font-extrabold text-navy">{data.exam.title}</p><p className="text-xs text-muted">{t('student.question')} {current + 1} / {total}</p></div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-teal-dark">{t('student.timeLeft')} {secondsLeft === null ? '—' : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`}</span>
+            <Badge tone={strikes > 0 ? 'rose' : 'slate'}>{t('student.strikes')}: {strikes}</Badge>
+            <Button size="sm" variant="ghost" loading={abandon.isPending} onClick={requestAbandon}>{t('student.abandon')}</Button>
           </div>
-          <Button size="sm" variant="ghost" loading={abandon.isPending} onClick={requestAbandon}>إلغاء الجلسة</Button>
         </div>
-      )}
 
-      {session && expired && (
-        <div className="mb-5 rounded-xl border border-rose/30 bg-rose-50 p-4 text-sm font-bold text-rose-700">
-          {submit.isPending
-            ? 'انتهى وقت الجلسة، ويجري إرسال إجاباتك تلقائيًا الآن…'
-            : 'انتهى وقت هذه الجلسة. تُرسل الإجابات تلقائيًا قبل انتهاء الوقت؛ إذا لم تظهر النتيجة فلا يمكن استئناف هذه الجلسة.'}
-          <div className="mt-3"><Button size="sm" variant="outline" loading={abandon.isPending} onClick={requestAbandon}>إلغاء الجلسة المنتهية</Button></div>
-        </div>
-      )}
+        <div className="px-6 py-6">
+          {sessionNotice && <div className="mb-5"><Alert kind="warning"><p className="text-sm font-bold">{sessionNotice}</p></Alert></div>}
+          <div className="mb-6 flex items-center justify-between text-xs font-bold text-muted"><span>{t('student.question')} {current + 1} {t('student.questionOf')} {total}</span><span>{answeredCount} {t('student.answeredCount')}</span></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full bg-teal transition-all" style={{ width: `${((current + 1) / total) * 100}%` }} /></div>
 
-      {session && question && !expired && (
-        <div className="space-y-5">
-          <div>
-            <div className="mb-2 flex items-center justify-between text-xs font-bold text-muted">
-              <span>{t('student.question')} {current + 1} من {total}</span>
-              <span>{answeredCount} إجابة مسجّلة</span>
+          <div className="mt-6">
+            <div className="flex items-start justify-between gap-3">
+              <div><p className="text-lg font-extrabold leading-relaxed text-navy">{q.prompt}</p><p className="mt-1 text-xs text-muted">{t(typeLabelKey[q.type] as any)} • {q.points} {t('student.points')}</p></div>
+              <Badge tone="slate">{q.points} {t('student.points')}</Badge>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full rounded-full bg-teal transition-all duration-500"
-                style={{ width: `${((current + (questionChecked ? 1 : 0)) / total) * 100}%` }}
-              />
+
+            <div className="mt-6 space-y-3">
+              {(q.options ?? q.config?.options ?? (q.type === 'TRUE_FALSE' ? ['True', 'False'] : [])).map((choice, idx) => {
+                const key = q.type === 'TRUE_FALSE' ? choice.toLowerCase() : choiceKey(choice, idx);
+                const selected = q.type === 'MULTIPLE_SELECT' ? Array.isArray(currentAnswer) && currentAnswer.includes(key) : currentAnswer === key || currentAnswer === choice;
+                return (
+                  <label key={`${q.id}-${key}`} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm font-bold transition ${selected ? 'border-teal bg-teal-light/60 text-navy' : 'border-slate-100 bg-white hover:border-teal/30'}`}>
+                    <input type={q.type === 'MULTIPLE_SELECT' ? 'checkbox' : 'radio'} name={q.id} checked={selected} disabled={isChecked} onChange={() => { if (isChecked) return; if (q.type === 'MULTIPLE_SELECT') { const arr = Array.isArray(currentAnswer) ? [...(currentAnswer as string[])] : []; const i = arr.indexOf(key); if (i >= 0) arr.splice(i, 1); else arr.push(key); setAnswer(q.id, arr); } else { setAnswer(q.id, key); } }} />
+                    <span>{choice}</span>
+                  </label>
+                );
+              })}
+              {q.type === 'SHORT_ANSWER' && <TextInput value={typeof currentAnswer === 'string' ? currentAnswer : ''} disabled={isChecked} onChange={(e) => setAnswer(q.id, e.target.value)} placeholder={t('student.yourAnswer')} />}
+            </div>
+
+            {isChecked && check.data && (
+              <div className={`mt-6 rounded-xl border px-4 py-3 text-sm ${check.data.correct ? 'border-teal/30 bg-teal-light/50 text-teal-dark' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>
+                <p className="font-extrabold">{check.data.correct ? t('student.correct') : t('student.wrong').replace('{n}', String(strikes))}</p>
+                {!check.data.correct && <p className="mt-1 text-xs font-bold text-rose-600/80">{t('student.wrongHint')}</p>}
+              </div>
+            )}
+
+            {(error || check.isError) && <div className="mt-4"><Alert kind="error">{error || t('student.submitError')}</Alert></div>}
+
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs font-bold text-muted">{hasAnswer ? t('student.answerToCheck') : t('student.chooseToCheck')}</p>
+              <div className="flex gap-2">
+                <Button variant="outline" disabled={!hasAnswer || isChecked || check.isPending} loading={check.isPending} onClick={checkCurrent}>{t('student.checkAnswer')}</Button>
+                {isChecked && !isLast && <Button onClick={() => { setCurrent((c) => c + 1); setError(''); }}>{t('student.nextQuestion')} <ArrowLeft className="h-4 w-4" /></Button>}
+                {isChecked && isLast && <Button variant="gold" loading={submit.isPending} onClick={() => submit.mutate()}><Send className="h-4 w-4" /> {t('student.finishExam')}</Button>}
+              </div>
             </div>
           </div>
-
-          <Card key={question.id} className="animate-question-in p-6">
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-navy text-xs font-bold text-white">{current + 1}</span>
-                <div>
-                  <p className="text-lg font-bold leading-relaxed text-navy">{question.prompt}</p>
-                  <p className="mt-1 text-xs text-muted">{typeLabels[question.type]} · {question.points} نقطة</p>
-                </div>
-              </div>
-              <Badge tone="slate">{question.points} نقطة</Badge>
-            </div>
-
-            {(question.type === 'MCQ' || question.type === 'TRUE_FALSE') && (
-              <div className="space-y-2">
-                {question.options.map((option) => {
-                  const selected = answers[question.id] === option.id;
-                  const state = questionChecked && selected
-                    ? questionCorrect === true ? 'border-teal bg-teal-light/60 text-teal-dark' : questionCorrect === false ? 'border-rose-400 bg-rose-50 text-rose-700 animate-shake' : 'border-slate-300 bg-slate-50 text-slate-600'
-                    : selected ? 'border-teal bg-teal-light/50 font-bold text-teal-dark' : 'border-slate-200 hover:border-teal/40 hover:bg-slate-50';
-                  return (
-                    <label key={option.id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm transition ${state} ${questionChecked ? 'cursor-default' : ''}`}>
-                      <input type="radio" name={question.id} className="accent-teal" checked={selected} disabled={questionChecked} onChange={() => setSingle(question.id, option.id)} />
-                      {option.text}
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-
-            {question.type === 'MULTIPLE_SELECT' && (
-              <div className="space-y-2">
-                {question.options.map((option) => {
-                  const selected = ((answers[question.id] as string[] | undefined) ?? []).includes(option.id);
-                  const state = questionChecked && selected
-                    ? questionCorrect === true ? 'border-teal bg-teal-light/60 text-teal-dark' : questionCorrect === false ? 'border-rose-400 bg-rose-50 text-rose-700 animate-shake' : 'border-slate-300 bg-slate-50 text-slate-600'
-                    : selected ? 'border-teal bg-teal-light/50 font-bold text-teal-dark' : 'border-slate-200 hover:border-teal/40 hover:bg-slate-50';
-                  return (
-                    <label key={option.id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm transition ${state} ${questionChecked ? 'cursor-default' : ''}`}>
-                      <input type="checkbox" className="accent-teal" checked={selected} disabled={questionChecked} onChange={() => toggleMulti(question.id, option.id)} />
-                      {option.text}
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-
-            {question.type === 'SHORT_ANSWER' && (
-              <input
-                className="code-ltr text-left"
-                value={(answers[question.id] as string | undefined) ?? ''}
-                disabled={questionChecked}
-                onChange={(e) => setSingle(question.id, e.target.value)}
-                placeholder="اكتب إجابتك هنا..."
-              />
-            )}
-
-            {questionChecked && questionCorrect !== null && questionCorrect !== undefined && (
-              <div className={`mt-4 flex items-start gap-2 rounded-xl p-3 text-sm font-bold ${questionCorrect ? 'bg-teal-light/60 text-teal-dark' : 'bg-rose-50 text-rose-700'}`}>
-                {questionCorrect ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" /> : <XCircle className="mt-0.5 h-5 w-5 shrink-0" />}
-                <div>
-                  <p>{questionCorrect ? 'إجابة صحيحة، أحسنت!' : `إجابة غير صحيحة — هذه الخطأ رقم ${strikes}.`}</p>
-                  {!questionCorrect && <p className="mt-1 text-xs font-bold text-rose-600/80">لا مشكلة، نكمل للسؤال التالي. راجع الفكرة بعد الاختبار.</p>}
-                </div>
-              </div>
-            )}
-            {questionChecked && questionCorrect === null && (
-              <div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm font-bold text-slate-600">
-                تم تسجيل إجابتك. لا تظهر النتيجة الفورية في المحاولات المتكررة.
-              </div>
-            )}
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-bold text-muted">{hasAnswer ? 'يمكنك الآن التحقق من الإجابة' : 'اختر أو اكتب إجابة أولًا'}</p>
-              {!questionChecked ? (
-                <Button loading={check.isPending} disabled={!hasAnswer} onClick={checkCurrent}>تحقق من الإجابة</Button>
-              ) : (
-                <Button loading={submit.isPending && isLast} disabled={expired} onClick={advance}>
-                  {isLast ? 'إنهاء الاختبار وإظهار النتيجة' : 'السؤال التالي'}
-                </Button>
-              )}
-            </div>
-          </Card>
-
-          <p className="text-center text-xs text-muted">تُحفظ الإجابات على السيرفر لحظة التحقق منها، ولا يمكن تعديلها بعد ذلك.</p>
         </div>
-      )}
+      </Card>
+      <p className="mt-4 text-center text-xs text-muted">{t('student.strikeWarning')}</p>
     </div>
   );
 }
+
+function formatAttemptDate(value: string) { try { return new Date(value).toLocaleString(); } catch { return value; } }

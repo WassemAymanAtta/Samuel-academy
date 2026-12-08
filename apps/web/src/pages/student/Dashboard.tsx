@@ -19,12 +19,10 @@ interface DashboardData {
   stats: { courses: number; completedLessons: number; averageProgress: number; examsTaken: number };
 }
 
-function useTypeLabels(t:(k:any)=>string): Record<string,string> { return { MONTHLY: t('student.monthly'), TERM: t('student.term'), UNIT: t('student.unit'), LESSON: t('student.lesson'), EXAM_PACKAGE: t('student.examPackage') }; }
-
 export default function StudentDashboard() {
   const { t } = useI18n();
-  const typeLabels = useTypeLabels(t);
   const { user } = useAuth();
+  const typeLabels: Record<string, string> = { MONTHLY: t('student.monthly'), TERM: t('student.term'), UNIT: t('student.unit'), LESSON: t('student.lesson'), EXAM_PACKAGE: t('student.examPackage') };
   const { data, isLoading, isError } = useQuery({
     queryKey: queryKeys.dashboard,
     queryFn: () => api.get<DashboardData>('/api/student/dashboard'),
@@ -41,7 +39,7 @@ export default function StudentDashboard() {
       <PageHeader
         title={`${t('student.helloName')} ${user?.name?.split(' ')[0] || ''} 👋`}
         subtitle={t('student.dashboardSub')}
-        action={<Link to="/app/catalog"><Button variant="outline">تصفّح الكورسات <ArrowLeft className="h-4 w-4" /></Button></Link>}
+        action={<Link to="/app/catalog"><Button variant="outline">{t('student.browseCourses')} <ArrowLeft className="h-4 w-4" /></Button></Link>}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -61,7 +59,7 @@ export default function StudentDashboard() {
                 <p className="mt-2 text-sm font-extrabold text-navy">{item.lesson.title}</p>
                 <p className="mt-1 text-xs text-muted">{item.lesson.unitTitle}</p>
                 <Link to={`/app/lesson/${item.lesson.id}`} className="mt-4 inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-dark hover:underline">
-                  متابعة الدرس <ArrowLeft className="h-3.5 w-3.5" />
+                  {t('student.resumeLesson')} <ArrowLeft className="h-3.5 w-3.5" />
                 </Link>
               </Card>
             ))}
@@ -71,12 +69,12 @@ export default function StudentDashboard() {
 
       <div className="mt-8 grid gap-6 xl:grid-cols-3">
         <section className="xl:col-span-2">
-          <h2 className="mb-4 text-lg font-extrabold text-navy">كورساتي وتقدّمي</h2>
+          <h2 className="mb-4 text-lg font-extrabold text-navy">{t('student.myCoursesSection')}</h2>
           {data.enrolled.length === 0 ? (
             <EmptyState
-              title="لم تشترِ أي كورس بعد"
-              description="تصفّح المواد واختر اشتراكاً أو وحدة تناسبك. سيظهر الكورس هنا فور اعتماد الدفع."
-              action={<Link to="/app/catalog"><Button>تصفّح المحتوى</Button></Link>}
+              title={t('student.noCoursesYet')}
+              description={t('student.noCoursesYetDesc')}
+              action={<Link to="/app/catalog"><Button>{t('student.browseCoursesBtn')}</Button></Link>}
             />
           ) : (
             <div className="space-y-4">
@@ -89,18 +87,18 @@ export default function StudentDashboard() {
                       </div>
                       <div>
                         <p className="font-extrabold text-navy">{course.title}</p>
-                        <p className="text-xs text-muted">{course.subject} · {course.unitsCount} وحدات · {course.level ?? 'عام'}</p>
+                        <p className="text-xs text-muted">{course.subject} • {course.unitsCount} {t('student.units')} • {course.level ?? t('common.general')}</p>
                       </div>
                     </div>
                     <Badge tone="teal">{course.progress}%</Badge>
                   </div>
                   <div className="mt-4 flex items-center gap-3">
                     <ProgressBar value={course.progress} className="flex-1" />
-                    <span className="whitespace-nowrap text-xs font-bold text-muted">{course.completedLessons}/{course.totalLessons} درس</span>
+                    <span className="whitespace-nowrap text-xs font-bold text-muted">{course.completedLessons}/{course.totalLessons} {t('student.lessonWord')}</span>
                   </div>
                   <div className="mt-4 flex items-center justify-between">
-                    <p className="text-xs text-muted">{course.nextLesson ? `التالي: ${course.nextLesson.title}` : 'أكملت كل الدروس المتاحة 🎉'}</p>
-                    <Link to={`/app/course/${course.id}`} className="text-xs font-extrabold text-teal-dark hover:underline">عرض الكورس</Link>
+                    <p className="text-xs text-muted">{course.nextLesson ? `${t('student.nextUp')}: ${course.nextLesson.title}` : t('student.completedCongrats')}</p>
+                    <Link to={`/app/course/${course.id}`} className="text-xs font-extrabold text-teal-dark hover:underline">{t('student.viewCourse')}</Link>
                   </div>
                 </Card>
               ))}
@@ -110,9 +108,9 @@ export default function StudentDashboard() {
 
         <div className="space-y-6">
           <section>
-            <h2 className="mb-4 text-lg font-extrabold text-navy">آخر الدرجات</h2>
+            <h2 className="mb-4 text-lg font-extrabold text-navy">{t('student.latestExams')}</h2>
             <Card className="divide-y divide-slate-100">
-              {data.recentAttempts.length === 0 && <p className="p-5 text-sm text-muted">لا توجد درجات بعد.</p>}
+              {data.recentAttempts.length === 0 && <p className="p-5 text-sm text-muted">{t('student.noExamsYet')}</p>}
               {data.recentAttempts.map((attempt) => (
                 <div key={attempt.id} className="flex items-center justify-between gap-3 p-4">
                   <div className="min-w-0">
@@ -129,19 +127,19 @@ export default function StudentDashboard() {
           </section>
 
           <section>
-            <h2 className="mb-4 text-lg font-extrabold text-navy">مدفوعات قيد المراجعة</h2>
+            <h2 className="mb-4 text-lg font-extrabold text-navy">{t('student.pendingPaymentsTitle')}</h2>
             <Card className="p-5">
               {data.pendingPayments.length === 0 ? (
-                <p className="text-sm text-muted">لا توجد طلبات معلّقة.</p>
+                <p className="text-sm text-muted">{t('student.noPendingPayments')}</p>
               ) : (
                 <div className="space-y-3">
                   {data.pendingPayments.map((payment) => (
                     <div key={payment.id} className="rounded-xl bg-gold-light/60 p-3">
-                      <div className="flex items-center justify-between gap-2"><p className="text-xs font-extrabold text-navy">{payment.productName}</p><Badge tone="gold">قيد المراجعة</Badge></div>
-                      <p className="mt-1 text-xs text-muted">{formatMoney(payment.amountCents)} · {formatDate(payment.createdAt)}</p>
+                      <div className="flex items-center justify-between gap-2"><p className="text-xs font-extrabold text-navy">{payment.productName}</p><Badge tone="gold">{t('student.underReview')}</Badge></div>
+                      <p className="mt-1 text-xs text-muted">{formatMoney(payment.amountCents)} • {formatDate(payment.createdAt)}</p>
                     </div>
                   ))}
-                  <Link to="/app/purchases" className="inline-flex items-center gap-1 text-xs font-extrabold text-teal-dark">إدارة الطلبات <ArrowLeft className="h-3.5 w-3.5" /></Link>
+                  <Link to="/app/purchases" className="inline-flex items-center gap-1 text-xs font-extrabold text-teal-dark">{t('student.managePayments')} <ArrowLeft className="h-3.5 w-3.5" /></Link>
                 </div>
               )}
             </Card>
@@ -170,7 +168,7 @@ export default function StudentDashboard() {
             <Link to="/app/purchases" className="mt-4 inline-block"><Button variant="gold" size="sm">{t('student.viewPackages')}</Button></Link>
           </Card>
 
-          <p className="flex items-center gap-1.5 text-xs text-muted"><Clock3 className="h-3.5 w-3.5" /> التقدّم يُحدّث فور إكمال كل درس.</p>
+          <p className="flex items-center gap-1.5 text-xs text-muted"><Clock3 className="h-3.5 w-3.5" /> {t('student.paymentsManualNote')}</p>
         </div>
       </div>
     </div>

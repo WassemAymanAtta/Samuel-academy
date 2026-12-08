@@ -45,7 +45,7 @@ export default function CoursePage() {
   });
 
   if (isLoading) return <Spinner />;
-  if (isError || !data) return <div className="text-sm text-rose-600">تعذّر تحميل الكورس.</div>;
+  if (isError || !data) return <div className="text-sm text-rose-600">{t('student.courseLoadError')}</div>;
 
   const { course, completedLessonIds } = data;
   const allLessons = course.units.flatMap((u) => u.lessons);
@@ -54,7 +54,7 @@ export default function CoursePage() {
 
   return (
     <div className="animate-fade-up">
-      <Link to="/app/catalog" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted hover:text-teal-dark"><ArrowRight className="h-3.5 w-3.5" /> العودة للمواد</Link>
+      <Link to="/app/catalog" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted hover:text-teal-dark"><ArrowRight className="h-3.5 w-3.5" /> {t('student.backToCourses')}</Link>
 
       <Card className="overflow-hidden">
         <div className="bg-navy p-6 text-white md:p-8">
@@ -65,15 +65,15 @@ export default function CoursePage() {
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300">{course.description}</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 {course.level && <Badge tone="gold">{course.level}</Badge>}
-                <Badge tone="navy">{course.units.length} وحدة</Badge>
-                <Badge tone="navy">{allLessons.length} درس</Badge>
+                <Badge tone="navy">{course.units.length} {t('student.units')}</Badge>
+                <Badge tone="navy">{allLessons.length} {t('student.lessonWord')}</Badge>
                 {course.pdfFile && data.unlocked && <PdfDownload href={privateFileUrl(course.pdfFile.id)} title={course.pdfFile.originalName} />}
               </div>
             </div>
             <div className="w-full max-w-xs rounded-2xl bg-white/10 p-4 backdrop-blur">
-              <div className="flex items-center justify-between text-xs font-bold"><span>تقدّمك في الكورس</span><span>{percent}%</span></div>
+              <div className="flex items-center justify-between text-xs font-bold"><span>{t('student.courseProgress')}</span><span>{percent}%</span></div>
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-gold" style={{ width: `${percent}%` }} /></div>
-              <p className="mt-2 text-[11px] text-slate-300">{completed} من {allLessons.length} درس مكتملة</p>
+              <p className="mt-2 text-[11px] text-slate-300">{completed} / {allLessons.length} {t('student.lessonsDone')}</p>
             </div>
           </div>
         </div>
@@ -82,8 +82,8 @@ export default function CoursePage() {
       {!data.unlocked && (
         <div className="mt-6 rounded-2xl border border-gold/30 bg-gold-light p-5 text-sm text-amber-900">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-bold">هذا الكورس مقفل. يمكنك شراء اشتراك أو وحدة منفصلة لفتح الدروس.</p>
-            <Link to="/app/purchases"><Button variant="gold" size="sm">عرض الباقات</Button></Link>
+            <p className="font-bold">{t('student.buyToUnlock')}</p>
+            <Link to="/app/purchases"><Button variant="gold" size="sm">{t('student.goToPurchases')}</Button></Link>
           </div>
         </div>
       )}
@@ -98,9 +98,9 @@ export default function CoursePage() {
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {unit.pdfFile && unit.unlocked && <PdfDownload href={privateFileUrl(unit.pdfFile.id)} title={unit.pdfFile.originalName} compact />}
-                {!unit.unlocked && <Badge tone="gold"><Lock className="ml-1 inline h-3 w-3" /> مقفل</Badge>}
-                <Badge tone="slate">{unit.lessons.length} درس</Badge>
-                {unit.exams.length > 0 && <Badge tone="teal">{unit.exams.length} اختبار</Badge>}
+                {!unit.unlocked && <Badge tone="gold"><Lock className="ml-1 inline h-3 w-3" /> {t('student.locked')}</Badge>}
+                <Badge tone="slate">{unit.lessons.length} {t('student.lessonWord')}</Badge>
+                {unit.exams.length > 0 && <Badge tone="teal">{unit.exams.length} {t('nav.exams')}</Badge>}
               </div>
             </div>
 
@@ -116,25 +116,25 @@ export default function CoursePage() {
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-bold text-navy"><span className="ml-1 text-muted">{index + 1}.{lessonIndex + 1}</span> {lesson.title}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted">
-                          {lesson.durationMinutes ? <span className="flex items-center gap-1"><Video className="h-3 w-3" /> {lesson.durationMinutes} دقيقة</span> : null}
+                          {lesson.durationMinutes ? <span className="flex items-center gap-1"><Video className="h-3 w-3" /> {lesson.durationMinutes} {t('common.minutes')}</span> : null}
                           {lesson.mediaFile && <span className="flex items-center gap-1"><Video className="h-3 w-3" /> {lesson.mediaFile.mimeType.startsWith('audio') ? 'MP3' : 'MP4'}</span>}
-                          {(lesson.pdfFile || lesson.pdfUrl) && <span className="flex items-center gap-1"><FileText className="h-3 w-3" /> ملف PDF</span>}
-                          {done && <span className="font-bold text-teal-dark">{t('student.completedLessons')}</span>}
+                          {(lesson.pdfFile || lesson.pdfUrl) && <span className="flex items-center gap-1"><FileText className="h-3 w-3" /> PDF</span>}
+                          {done && <span className="font-bold text-teal-dark">{t('student.completed')}</span>}
                         </p>
                       </div>
                       {lesson.unlocked ? (
-                        <Link to={`/app/lesson/${lesson.id}`}><Button size="sm" variant={done ? 'outline' : 'teal'}>{done ? 'مراجعة' : 'ابدأ الدرس'} <ArrowLeft className="h-3.5 w-3.5" /></Button></Link>
+                        <Link to={`/app/lesson/${lesson.id}`}><Button size="sm" variant={done ? 'outline' : 'teal'}>{done ? t('student.reviewLesson') : t('student.watchLesson')} <ArrowLeft className="h-3.5 w-3.5" /></Button></Link>
                       ) : (
-                        <Link to="/app/purchases"><Button size="sm" variant="ghost"><Lock className="h-3.5 w-3.5" /> افتح الدرس</Button></Link>
+                        <Link to="/app/purchases"><Button size="sm" variant="ghost"><Lock className="h-3.5 w-3.5" /> {t('student.unlock')}</Button></Link>
                       )}
                     </div>
 
                     {(lesson.exams?.length ?? 0) > 0 && (
                       <div className="mt-3 flex flex-wrap items-center gap-2 pr-12">
-                        <span className="flex items-center gap-1 text-[11px] font-bold text-muted"><ClipboardList className="h-3.5 w-3.5" /> اختبار الدرس:</span>
+                        <span className="flex items-center gap-1 text-[11px] font-bold text-muted"><ClipboardList className="h-3.5 w-3.5" /> {t('student.lessonExam')}</span>
                         {lesson.exams!.map((exam) => (
                           <Link key={exam.id} to={`/app/exam/${exam.id}`} className="rounded-lg bg-teal-light px-3 py-1.5 text-xs font-bold text-teal-dark hover:bg-teal/15">
-                            {exam.title} · نجاح {exam.passingScore}%
+                            {exam.title} • {t('student.passingScore')} {exam.passingScore}%
                           </Link>
                         ))}
                       </div>
@@ -146,11 +146,11 @@ export default function CoursePage() {
 
             {unit.exams.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/40 px-5 py-3 text-xs">
-                <span className="flex items-center gap-1.5 font-bold text-muted"><ClipboardList className="h-3.5 w-3.5" /> اختبارات الوحدة</span>
+                <span className="flex items-center gap-1.5 font-bold text-muted"><ClipboardList className="h-3.5 w-3.5" /> {t('student.unitExam')}</span>
                 <div className="flex flex-wrap gap-2">
                   {unit.exams.map((exam) => (
                     <Link key={exam.id} to={`/app/exam/${exam.id}`} className="rounded-lg bg-teal-light px-3 py-1.5 font-bold text-teal-dark hover:bg-teal/15">
-                      {exam.title} · نجاح {exam.passingScore}%
+                      {exam.title} • {t('student.passingScore')} {exam.passingScore}%
                     </Link>
                   ))}
                 </div>

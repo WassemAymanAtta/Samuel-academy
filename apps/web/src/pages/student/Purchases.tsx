@@ -18,9 +18,6 @@ interface Payment {
 }
 interface AppliedDiscount { code: string; percent: number; discountCents: number; totalCents: number; originalCents: number }
 interface Grant { id: string; product: Product; grantedAt: string; expiresAt: string | null }
-const typeLabels: Record<string, string> = { MONTHLY: 'اشتراك شهري', TERM: 'اشتراك فصلي', UNIT: 'وحدة', LESSON: 'درس', EXAM_PACKAGE: 'باقة أسئلة' };
-const statusLabels: Record<string, string> = { PENDING: 'قيد المراجعة', APPROVED: 'معتمد', REJECTED: 'مرفوض' };
-const methodLabels: Record<string, string> = { INSTAPAY: 'InstaPay', EWALLET: 'محفظة إلكترونية' };
 
 export default function Purchases() {
   const { t } = useI18n();
@@ -35,12 +32,15 @@ export default function Purchases() {
   const [discountError, setDiscountError] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-
   const [searchParams, setSearchParams] = useSearchParams();
   const products = useQuery({ queryKey: queryKeys.products, queryFn: () => api.get<{ products: Product[] }>('/api/products') });
   const payments = useQuery({ queryKey: queryKeys.payments, queryFn: () => api.get<{ payments: Payment[] }>('/api/me/payments') });
   const config = usePublicConfig();
   const access = useQuery({ queryKey: ['my-access'], queryFn: () => api.get<{ grants: Grant[] }>('/api/student/me/access') });
+
+  const typeLabels: Record<string, string> = { MONTHLY: t('student.monthly'), TERM: t('student.term'), UNIT: t('student.unit'), LESSON: t('student.lesson'), EXAM_PACKAGE: t('student.examPackage') };
+  const statusLabels: Record<string, string> = { PENDING: t('student.underReview'), APPROVED: t('admin.approved'), REJECTED: t('admin.rejected') };
+  const methodLabels: Record<string, string> = { INSTAPAY: t('student.instapay'), EWALLET: t('student.ewallet') };
 
   useEffect(() => {
     const wanted = searchParams.get('product');
@@ -55,22 +55,15 @@ export default function Purchases() {
   }, [searchParams, products.data, selected]);
 
   const submit = useMutation({
-    mutationFn: () =>
-      api.post('/api/payments', {
-        productId: selected!.id,
-        method,
-        reference,
-        note: note || undefined,
-        discountCode: discount?.code,
-      }),
+    mutationFn: () => api.post('/api/payments', { productId: selected!.id, method, reference, note: note || undefined, discountCode: discount?.code }),
     onSuccess: () => {
-      setSuccess('تم إرسال طلب الدفع. سيظهر هنا فور مراجعة الإدارة.');
+      setSuccess(t('student.paymentSubmitted'));
       setError(''); setSelected(null); setReference(''); setNote(''); setDiscount(null); setDiscountCode(''); setDiscountError('');
       queryClient.invalidateQueries({ queryKey: queryKeys.payments });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       queryClient.invalidateQueries({ queryKey: ['my-access'] });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر إرسال الطلب'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('student.submitFailed')),
   });
 
   async function applyDiscount() {
@@ -78,14 +71,11 @@ export default function Purchases() {
     setDiscountLoading(true);
     setDiscountError('');
     try {
-      const result = await api.post<{ discount: AppliedDiscount }>('/api/discounts/validate', {
-        code: discountCode.trim(),
-        productId: selected.id,
-      });
+      const result = await api.post<{ discount: AppliedDiscount }>('/api/discounts/validate', { code: discountCode.trim(), productId: selected.id });
       setDiscount(result.discount);
     } catch (err) {
       setDiscount(null);
-      setDiscountError(err instanceof ApiError ? err.message : 'تعذّر التحقق من كود الخصم');
+      setDiscountError(err instanceof ApiError ? err.message : t('student.discountFailed'));
     } finally {
       setDiscountLoading(false);
     }
@@ -104,66 +94,59 @@ export default function Purchases() {
 
   if (products.isLoading || payments.isLoading) return <Spinner />;
 
-  const scopeLabel = (product: Product) =>
-    product.subject?.name ?? product.course?.title ?? product.unit?.title ?? product.lesson?.title ?? product.exam?.title ?? 'كل المحتوى';
+  const scopeLabel = (product: Product) => product.subject?.name ?? product.course?.title ?? product.unit?.title ?? product.lesson?.title ?? product.exam?.title ?? t('common.general');
 
   return (
     <div className="animate-fade-up">
-      <PageHeader title="الباقات والمشتريات" subtitle="اختر ما يناسبك، أرسل بيانات التحويل، وستفعّل الصلاحية بعد مراجعة الإدارة" />
+      <PageHeader title={t('student.purchasesTitle')} subtitle={t('student.paymentsSubtitle')} />
 
       {success && <div className="mb-5"><Alert kind="success">{success}</Alert></div>}
       {config.data?.demoMode && (
-        <div className="mb-6"><Alert kind="warning">
-          <strong className="ml-1">DEMO:</strong> جميع الأسعار وأرقام الدفع أدناه تجريبية. لا تحوّل أي مبلغ حقيقي. لا يتم التحقق من InstaPay تلقائياً في هذه النسخة.
-        </Alert></div>
+        <div className="mb-6"><Alert kind="warning">{t('student.demoPaymentNote')}</Alert></div>
       )}
 
       <div className="grid gap-7 xl:grid-cols-3">
         <section className="xl:col-span-2">
-          <h2 className="mb-4 flex items-center gap-2 text-lg font-extrabold text-navy"><Package className="h-5 w-5 text-teal" /> الباقات المتاحة</h2>
+          <h2 className="mb-4 flex items-center gap-2 text-lg font-extrabold text-navy"><Package className="h-5 w-5 text-teal" /> {t('student.availableProducts')}</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             {(products.data?.products ?? []).map((product, index) => (
               <Card key={product.id} className={`flex h-full flex-col p-5 ${index === 0 ? 'ring-2 ring-gold' : ''}`}>
                 <div className="flex items-start justify-between gap-3">
                   <Badge tone={index === 0 ? 'gold' : 'navy'}>{typeLabels[product.type] ?? product.type}</Badge>
-                  {index === 0 && <Badge tone="gold">الأكثر شمولاً</Badge>}
+                  {index === 0 && <Badge tone="gold">{t('student.recommended')}</Badge>}
                 </div>
                 <h3 className="mt-4 font-extrabold text-navy">{product.name}</h3>
                 <p className="mt-1 text-xs text-muted">{product.description}</p>
                 <p className="mt-2 text-xs font-bold text-teal-dark">{scopeLabel(product)}</p>
                 <div className="mt-auto pt-5">
                   <div className="flex items-end justify-between gap-2">
-                    <div><p className="text-2xl font-extrabold text-navy">{formatMoney(product.priceCents)}</p><p className="text-[11px] text-muted">{product.durationDays ? `صالحة ${product.durationDays} يوماً` : 'متاحة بشكل دائم'}</p></div>
-                    <Button size="sm" onClick={() => open(product)}>اشترِ الآن</Button>
+                    <div><p className="text-2xl font-extrabold text-navy">{formatMoney(product.priceCents)}</p><p className="text-[11px] text-muted">{product.durationDays ? t('student.durationDays').replace('{n}', String(product.durationDays)) : t('student.lifetime')}</p></div>
+                    <Button size="sm" onClick={() => open(product)}>{t('student.subscribeNow')}</Button>
                   </div>
                 </div>
               </Card>
             ))}
           </div>
-          {(products.data?.products ?? []).length === 0 && <EmptyState title="لا توجد باقات متاحة" />}
+          {(products.data?.products ?? []).length === 0 && <EmptyState title={t('student.noProducts')} />}
         </section>
 
         <div className="space-y-7">
           <section>
-            <h2 className="mb-4 flex items-center gap-2 text-lg font-extrabold text-navy"><CreditCard className="h-5 w-5 text-teal" /> طلباتي</h2>
+            <h2 className="mb-4 flex items-center gap-2 text-lg font-extrabold text-navy"><CreditCard className="h-5 w-5 text-teal" /> {t('student.yourPayments')}</h2>
             <Card className="divide-y divide-slate-100">
-              {(payments.data?.payments ?? []).length === 0 && <p className="p-5 text-sm text-muted">لا توجد طلبات بعد.</p>}
+              {(payments.data?.payments ?? []).length === 0 && <p className="p-5 text-sm text-muted">{t('student.noPaymentsYet')}</p>}
               {(payments.data?.payments ?? []).map((payment) => (
                 <div key={payment.id} className="p-4">
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-sm font-bold text-navy">{payment.product.name}</p>
-                    <Badge tone={payment.status === 'APPROVED' ? 'teal' : payment.status === 'REJECTED' ? 'rose' : 'gold'}>{statusLabels[payment.status]}</Badge>
+                    <Badge tone={payment.status === 'APPROVED' ? 'teal' : payment.status === 'REJECTED' ? 'rose' : 'gold'}>{statusLabels[payment.status] ?? payment.status}</Badge>
                   </div>
                   <div className="mt-2 space-y-1 text-xs text-muted">
-                    <p>{formatMoney(payment.amountCents)} · {methodLabels[payment.method]}</p>
-                    {payment.discountCode && (
-                      <p className="font-bold text-teal-dark">
-                        كود {payment.discountCode} · وفّرت {formatMoney(payment.discountCents)}
-                      </p>
-                    )}
+                    <p>{formatMoney(payment.amountCents)} • {methodLabels[payment.method] ?? payment.method}</p>
+                    {payment.discountCode && <p className="font-bold text-teal-dark">{t('student.discount').replace('{code}', payment.discountCode).replace('{amount}', formatMoney(payment.discountCents))}</p>}
                     <p className="code-ltr">Ref: {payment.reference}</p>
                     <p>{formatDate(payment.createdAt)}</p>
-                    {payment.accessGrant && <p className="font-bold text-teal-dark">تم تفعيل الوصول {payment.accessGrant.expiresAt ? `حتى ${formatDate(payment.accessGrant.expiresAt)}` : 'بشكل دائم'}</p>}
+                    {payment.accessGrant && <p className="font-bold text-teal-dark">{t('student.accessActivated').replace('{until}', payment.accessGrant.expiresAt ? t('student.until').replace('{date}', formatDate(payment.accessGrant.expiresAt)) : t('student.lifetimeAccess'))}</p>}
                   </div>
                 </div>
               ))}
@@ -171,13 +154,13 @@ export default function Purchases() {
           </section>
 
           <section>
-            <h2 className="mb-4 text-lg font-extrabold text-navy">وصولي الحالي</h2>
+            <h2 className="mb-4 text-lg font-extrabold text-navy">{t('student.activeGrants')}</h2>
             <Card className="divide-y divide-slate-100">
-              {(access.data?.grants ?? []).length === 0 && <p className="p-5 text-sm text-muted">لا توجد صلاحيات مفعّلة بعد.</p>}
+              {(access.data?.grants ?? []).length === 0 && <p className="p-5 text-sm text-muted">{t('student.noGrants')}</p>}
               {(access.data?.grants ?? []).map((grant) => (
                 <div key={grant.id} className="flex items-center justify-between gap-3 p-4">
                   <div><p className="text-sm font-bold text-navy">{grant.product.name}</p><p className="text-xs text-muted">{formatDate(grant.grantedAt)}</p></div>
-                  <Badge tone={grant.expiresAt ? 'navy' : 'teal'}>{grant.expiresAt ? `حتى ${formatDate(grant.expiresAt)}` : 'دائم'}</Badge>
+                  <Badge tone={grant.expiresAt ? 'navy' : 'teal'}>{grant.expiresAt ? `${t('common.until')} ${formatDate(grant.expiresAt)}` : t('student.permanent')}</Badge>
                 </div>
               ))}
             </Card>
@@ -185,90 +168,63 @@ export default function Purchases() {
         </div>
       </div>
 
-      <Modal open={!!selected} onClose={() => setSelected(null)} title="إرسال طلب دفع">
+      <Modal open={!!selected} onClose={() => setSelected(null)} title={t('student.submitPayment')}>
         {selected && (
           <form onSubmit={send} className="space-y-5">
             <div className="rounded-xl bg-canvas p-4">
               <div className="flex items-center justify-between">
                 <p className="font-extrabold text-navy">{selected.name}</p>
                 <div className="text-left">
-                  {discount && (
-                    <p className="text-xs text-muted line-through">{formatMoney(discount.originalCents)}</p>
-                  )}
-                  <p className="text-lg font-extrabold text-teal-dark">
-                    {formatMoney(discount ? discount.totalCents : selected.priceCents)}
-                  </p>
+                  {discount && <p className="text-xs text-muted line-through">{formatMoney(discount.originalCents)}</p>}
+                  <p className="text-lg font-extrabold text-teal-dark">{formatMoney(discount ? discount.totalCents : selected.priceCents)}</p>
                 </div>
               </div>
-              <p className="mt-1 text-xs text-muted">{selected.durationDays ? `مدة الوصول: ${selected.durationDays} يوماً` : 'الوصول دائم بعد الاعتماد'}</p>
-              {discount && (
-                <p className="mt-2 text-xs font-bold text-teal-dark">
-                  كود {discount.code} يوفّر {formatMoney(discount.discountCents)} ({discount.percent}%)
-                </p>
-              )}
+              <p className="mt-1 text-xs text-muted">{selected.durationDays ? t('student.durationLabel').replace('{n}', String(selected.durationDays)) : t('student.lifetimeLabel')}</p>
+              {discount && <p className="mt-2 text-xs font-bold text-teal-dark">{t('student.discount').replace('{code}', discount.code).replace('{amount}', formatMoney(discount.discountCents))} ({discount.percent}%)</p>}
             </div>
 
-            <Field label="كود الخصم (اختياري)">
+            <Field label={t('student.discountCode')}>
               <div className="flex gap-2">
-                <TextInput
-                  dir="ltr"
-                  maxLength={30}
-                  className="code-ltr text-left uppercase"
-                  value={discountCode}
-                  onChange={(event) => {
-                    setDiscountCode(event.target.value);
-                    setDiscount(null);
-                    setDiscountError('');
-                  }}
-                  placeholder="BAC2026"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  loading={discountLoading}
-                  disabled={!discountCode.trim()}
-                  onClick={() => void applyDiscount()}
-                >
-                  تطبيق
-                </Button>
+                <TextInput dir="ltr" maxLength={30} className="code-ltr text-left uppercase" value={discountCode} onChange={(event) => { setDiscountCode(event.target.value); setDiscount(null); setDiscountError(''); }} placeholder="BAC2026" />
+                <Button type="button" variant="outline" loading={discountLoading} disabled={!discountCode.trim()} onClick={() => void applyDiscount()}>{t('student.apply')}</Button>
               </div>
               {discountError && <p className="mt-1 text-xs font-bold text-rose-600">{discountError}</p>}
             </Field>
 
             {config.data?.demoMode && (
               <Alert kind="warning">
-                <p className="font-extrabold">بيانات تجريبية للدفع — DEMO</p>
+                <p className="font-extrabold">{t('student.paymentDetailsDemo')}</p>
                 <p className="code-ltr mt-1 text-xs">{method === 'INSTAPAY' ? config.data.paymentDetails.instapay : config.data.paymentDetails.ewallet}</p>
-                <p className="mt-2 text-xs">لا ترسل أموالاً حقيقية. المراجعة يدوية وليست آلية.</p>
+                <p className="mt-2 text-xs">{t('student.demoNote')}</p>
               </Alert>
             )}
 
-            <Field label="وسيلة الدفع">
+            <Field label={t('student.paymentMethod')}>
               <Select value={method} onChange={(e) => setMethod(e.target.value as 'INSTAPAY' | 'EWALLET')}>
-                <option value="INSTAPAY">InstaPay</option>
-                <option value="EWALLET">محفظة إلكترونية (E-wallet)</option>
+                <option value="INSTAPAY">{t('student.instapay')}</option>
+                <option value="EWALLET">{t('student.ewallet')}</option>
               </Select>
             </Field>
-            <Field label={t('student.referenceNumber')} hint="اكتب الرقم الذي يظهر لك بعد إتمام التحويل التجريبي.">
+            <Field label={t('student.referenceNumber')} hint={t('student.refPlaceholder')}>
               <TextInput required minLength={3} maxLength={100} dir="ltr" className="code-ltr text-left" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="DEMO-REF-12345" />
             </Field>
             <Field label={t('student.noteOptional')}>
-              <TextArea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="أي تفاصيل تريد إضافتها للإدارة..." />
+              <TextArea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('student.notePlaceholder')} />
             </Field>
 
             {error && <Alert kind="error">{error}</Alert>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setSelected(null)}>{t('common.cancel')}</Button>
-              <Button type="submit" loading={submit.isPending}>{t('common.submit')} الطلب</Button>
+              <Button type="submit" loading={submit.isPending}>{t('student.submitRequest')}</Button>
             </div>
           </form>
         )}
       </Modal>
 
       <div className="mt-8 grid gap-3 sm:grid-cols-3">
-        <div className="flex items-center gap-3 rounded-xl bg-white p-4 text-xs text-muted"><Clock3 className="h-5 w-5 text-gold" /> الطلبات تُراجع يدوياً من الإدارة</div>
-        <div className="flex items-center gap-3 rounded-xl bg-white p-4 text-xs text-muted"><CheckCircle2 className="h-5 w-5 text-teal" /> عند الاعتماد يُفعّل الوصول تلقائياً</div>
-        <div className="flex items-center gap-3 rounded-xl bg-white p-4 text-xs text-muted"><XCircle className="h-5 w-5 text-rose-500" /> يمكن رفض الطلب مع سبب واضح</div>
+        <div className="flex items-center gap-3 rounded-xl bg-white p-4 text-xs text-muted"><Clock3 className="h-5 w-5 text-gold" /> {t('student.manualReview')}</div>
+        <div className="flex items-center gap-3 rounded-xl bg-white p-4 text-xs text-muted"><CheckCircle2 className="h-5 w-5 text-teal" /> {t('student.afterApproval')}</div>
+        <div className="flex items-center gap-3 rounded-xl bg-white p-4 text-xs text-muted"><XCircle className="h-5 w-5 text-rose-500" /> {t('student.rejectNote')}</div>
       </div>
     </div>
   );

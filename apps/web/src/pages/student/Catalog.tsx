@@ -36,14 +36,14 @@ export default function Catalog() {
 
   return (
     <div className="animate-fade-up">
-      <PageHeader title="المواد والكورسات" subtitle="ابدأ من المادة التي تهمك، ثم اختر الكورس والوحدة المناسبة" />
+      <PageHeader title={t('student.browseCatalog')} subtitle={t('student.catalogSubtitle')} />
       <div className="relative mb-7 max-w-md">
         <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="ابحث عن مادة أو كورس..." className="pr-10" />
+        <TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('student.searchPlaceholder')} className="pr-10" />
       </div>
 
       {subjects.length === 0 ? (
-        <EmptyState title="لا توجد نتائج" description="جرّب كلمة بحث أخرى." />
+        <EmptyState title={t('student.noCoursesFound')} description={t('common.search') + '...'} />
       ) : (
         <div className="space-y-10">
           {subjects.map((subject) => (
@@ -54,7 +54,7 @@ export default function Catalog() {
                   <h2 className="text-xl font-extrabold text-navy">{subject.name}</h2>
                   {subject.description && <p className="text-xs text-muted">{subject.description}</p>}
                 </div>
-                <Badge tone="slate" className="mr-auto">{subject.courses.length} كورسات</Badge>
+                <Badge tone="slate" className="mr-auto">{t('student.courseCount').replace('{n}', String(subject.courses.length))}</Badge>
               </div>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {subject.courses.map((course) => (
@@ -65,9 +65,9 @@ export default function Catalog() {
                         {course.level && <Badge tone="navy">{course.level}</Badge>}
                       </div>
                       <h3 className="mt-4 font-extrabold text-navy">{course.title}</h3>
-                      <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">{course.description ?? 'محتوى تعليمي منظّم خطوة بخطوة.'}</p>
+                      <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">{course.description ?? t('student.courseDefaultDesc')}</p>
                       <div className="mt-5 flex items-center gap-1.5 text-xs font-extrabold text-teal-dark">
-                        عرض الكورس <ArrowLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-1" />
+                        {t('student.openCourse')} <ArrowLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-1" />
                       </div>
                     </Card>
                   </Link>

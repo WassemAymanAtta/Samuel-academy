@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { Loader2, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'teal' | 'outline' | 'ghost' | 'danger' | 'gold';
@@ -44,11 +45,13 @@ export function Badge({ children, tone = 'slate', className = '' }: { children: 
   return <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${tones} ${className}`}>{children}</span>;
 }
 
-export function Spinner({ label = 'جار التحميل...' }: { label?: string }) {
+export function Spinner({ label }: { label?: string }) {
+  const { t } = useI18n();
+  const text = label ?? t('common.loading');
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-16 text-muted">
       <Loader2 className="h-7 w-7 animate-spin text-teal" />
-      <span className="text-sm">{label}</span>
+      <span className="text-sm">{text}</span>
     </div>
   );
 }
@@ -56,7 +59,7 @@ export function Spinner({ label = 'جار التحميل...' }: { label?: string
 export function EmptyState({ title, description, action, icon }: { title: string; description?: string; action?: ReactNode; icon?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface px-6 py-14 text-center">
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-light text-2xl text-teal-dark">{icon ?? '✨'}</div>
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-light text-2xl text-teal-dark">{icon ?? '✦'}</div>
       <h3 className="text-base font-bold text-ink">{title}</h3>
       {description && <p className="mt-2 max-w-md text-sm text-muted">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
@@ -106,6 +109,7 @@ export function Alert({ kind = 'info', children }: { kind?: 'info' | 'error' | '
 }
 
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
+  const { t } = useI18n();
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4" onMouseDown={onClose}>
@@ -115,7 +119,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
       >
         <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
           <h2 className="text-lg font-extrabold text-ink">{title}</h2>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-slate-100" aria-label="إغلاق">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-slate-100" aria-label={t('common.close')}>
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -158,5 +162,7 @@ export function formatMoney(cents: number, currency = 'EGP') {
 
 export function formatDate(value: string | Date | null | undefined) {
   if (!value) return '—';
-  return new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(new Date(value));
+  const lang = typeof document !== 'undefined' ? (document.documentElement.lang || 'ar') : 'ar';
+  const locale = lang === 'en' ? 'en-US' : 'ar-EG';
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
 }

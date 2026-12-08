@@ -61,6 +61,10 @@ export function privateFileUrl(fileId: string) {
   return `${BASE}/api/files/${encodeURIComponent(fileId)}`;
 }
 
+export function privateDownloadUrl(fileId: string) {
+  return `${BASE}/api/files/${encodeURIComponent(fileId)}/download`;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
     ...options,
