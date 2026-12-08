@@ -1,160 +1,143 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft, BadgeCheck, BookOpen, CheckCircle2, ClipboardCheck, Code2, GraduationCap, PlayCircle, ShieldCheck, Sparkles, Wallet } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, BookOpen, CheckCircle2, ClipboardCheck, Code2, GraduationCap, PlayCircle, Sparkles, Wallet } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { Badge, Button, Card } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../context/ThemeContext';
 import { LanguageToggle } from '../context/LanguageContext';
-import { usePublicConfig } from '../hooks/usePublicConfig';
-
-const features = [
-  { icon: BookOpen, title: 'محتوى منظّم', text: 'مادة ← كورس ← وحدة ← درس، مع تقدّم واضح لكل خطوة.' },
-  { icon: PlayCircle, title: 'فيديو وملفات PDF', text: 'شاهد الشرح وافتح المصادر مباشرة من داخل الدرس.' },
-  { icon: ClipboardCheck, title: 'اختبارات وتصحيح فوري', text: 'اختيار من متعدد، صح/خطأ، متعدد الإجابات، وإجابة قصيرة.' },
-  { icon: Wallet, title: 'دفع يدوي مبسّط', text: 'أرسل رقم العملية وتراجع الإدارة الطلب وتفعّل الصلاحية تلقائياً.' },
-];
+import { useI18n } from '../i18n';
 
 export default function Landing() {
   const { user } = useAuth();
-  const config = usePublicConfig();
-  const showDemoAccounts = config.data?.demoMode === true;
-  const home = user?.role === 'ADMIN' ? '/admin' : '/app';
+  const { t } = useI18n();
+
+  const features = [
+    { icon: BookOpen, title: t('landing.feature1Title'), text: t('landing.feature1Text') },
+    { icon: PlayCircle, title: t('landing.feature2Title'), text: t('landing.feature2Text') },
+    { icon: ClipboardCheck, title: t('landing.feature3Title'), text: t('landing.feature3Text') },
+    { icon: Wallet, title: t('landing.feature4Title'), text: t('landing.feature4Text') },
+  ];
+
+  const steps = [
+    { num: '1', title: t('landing.step1'), text: t('landing.step1Text') },
+    { num: '2', title: t('landing.step2'), text: t('landing.step2Text') },
+    { num: '3', title: t('landing.step3'), text: t('landing.step3Text') },
+  ];
 
   return (
-    <div>
-      <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 md:px-9">
-        <Logo />
-        <nav className="hidden items-center gap-7 text-sm font-bold text-slate-500 md:flex">
-          <a href="#features" className="hover:text-navy">المميزات</a>
-          {showDemoAccounts && <a href="#demo" className="hover:text-navy">الحسابات التجريبية</a>}
-          <a href="#content" className="hover:text-navy">المحتوى</a>
-        </nav>
-        <div className="flex items-center gap-2">
-          <LanguageToggle />
-          <ThemeToggle />
-          <Link to="/login"><Button variant="ghost" size="sm">دخول</Button></Link>
-          <Link to="/register"><Button size="sm">ابدأ مجاناً</Button></Link>
+    <div className="min-h-screen bg-canvas">
+      <header className="sticky top-0 z-30 border-b border-slate-100/80 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+          <Logo />
+          <div className="flex items-center gap-2">
+            <LanguageToggle />
+            <ThemeToggle />
+            {user ? (
+              <Link to={user.role === 'ADMIN' ? '/admin' : '/app'}>
+                <Button size="sm">{t('nav.dashboard')} <ArrowLeft className="h-4 w-4" /></Button>
+              </Link>
+            ) : (
+              <>
+                <Link to="/login" className="hidden text-sm font-bold text-navy hover:text-teal-dark sm:block">{t('common.login')}</Link>
+                <Link to="/register"><Button size="sm">{t('landing.startNow')}</Button></Link>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
-      <section className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-16 pt-8 md:grid-cols-2 md:px-9 md:pb-24 md:pt-14">
-        <div className="animate-fade-up">
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-teal-light px-4 py-2 text-xs font-extrabold text-teal-dark">
-            <Sparkles className="h-4 w-4" /> تعليم عربي عملي وجاهز للتجربة
+      <section className="relative overflow-hidden bg-navy px-4 py-16 text-white sm:px-6 sm:py-24">
+        <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(255,255,255,.35) 1px, transparent 0)', backgroundSize: '28px 28px' }} />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-2">
+          <div>
+            <Badge tone="gold" className="mb-4"><Sparkles className="h-3.5 w-3.5" /> {t('landing.badge')}</Badge>
+            <h1 className="text-4xl font-extrabold leading-tight sm:text-5xl lg:text-6xl">
+              {t('landing.heroTitle').split(' ').slice(0, 2).join(' ')} <span className="text-gold">{t('landing.heroTitle').split(' ').slice(2).join(' ')}</span>
+            </h1>
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg">{t('landing.heroSubtitle')}</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link to="/register"><Button size="lg">{t('landing.startNow')} <ArrowLeft className="h-5 w-5" /></Button></Link>
+              <Link to="/login"><Button size="lg" variant="outline" className="border-white/30 text-white hover:bg-white/10 hover:text-white">{t('landing.browseCourses')}</Button></Link>
+            </div>
+            <div className="mt-8 flex flex-wrap gap-6 text-sm text-slate-200">
+              <span className="flex items-center gap-2"><BadgeCheck className="h-4 w-4 text-gold" /> {t('landing.feature1Title')}</span>
+              <span className="flex items-center gap-2"><BadgeCheck className="h-4 w-4 text-gold" /> {t('landing.feature3Title')}</span>
+            </div>
           </div>
-          <h1 className="text-4xl font-extrabold leading-[1.25] tracking-tight text-ink md:text-5xl">
-            تعلّم البرمجة بخطوات عملية واضحة
-          </h1>
-          <p className="mt-5 max-w-xl text-base leading-loose text-muted">
-            صموئيل أكاديمي تجمع بين دروس فيديو، ملفات PDF، واختبارات قصيرة في منصة واحدة. تابع تقدّمك، اشترِ ما يناسبك، وابدأ من حيث توقفت.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link to={user ? home : '/register'}>
-              <Button size="md" className="px-7">ابدأ التعلّم الآن <ArrowLeft className="h-4 w-4" /></Button>
-            </Link>
-            <Link to="/login"><Button variant="outline" size="md" className="px-7">تجربة الحسابات</Button></Link>
-          </div>
-          <div className="mt-8 flex flex-wrap items-center gap-5 text-xs font-bold text-slate-500">
-            <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-teal" /> واجهة عربية RTL</span>
-            <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-teal" /> صلاحيات حقيقية</span>
-            <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-teal" /> بيانات تجريبية</span>
-          </div>
-        </div>
 
-        <div className="relative animate-fade-up">
-          <div className="absolute left-0 -top-6 h-32 w-32 rounded-full bg-gold/20 blur-2xl" />
-          <Card className="relative overflow-hidden">
-            <div className="bg-navy px-6 py-5 text-white">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-extrabold"><GraduationCap className="h-5 w-5 text-gold" /> مسارك التعليمي</div>
-                <Badge tone="gold">DEMO</Badge>
-              </div>
-              <p className="mt-2 text-xs text-slate-300">مثال على لوحة الطالب بعد الدخول</p>
-            </div>
-            <div className="space-y-4 p-6">
-              <div className="flex items-center justify-between rounded-xl border border-slate-100 p-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-light text-teal-dark code-ltr">{'< />'}</div>
-                  <div><p className="text-sm font-bold text-navy">أساسيات JavaScript</p><p className="text-xs text-muted">6 دروس · الوحدة الأولى</p></div>
+          <div className="relative">
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-5 shadow-2xl backdrop-blur">
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal text-white"><Code2 className="h-5 w-5" /></div>
+                  <div>
+                    <p className="text-sm font-bold">Computer Science</p>
+                    <p className="text-xs text-slate-300">{t('landing.badge')}</p>
+                  </div>
                 </div>
-                <Badge tone="teal">٢٥٪</Badge>
+                <Badge tone="gold">NEW</Badge>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full w-1/4 rounded-full bg-teal" /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-canvas p-4"><p className="text-xs text-muted">الدروس المكتملة</p><p className="mt-1 text-2xl font-extrabold text-navy">٣</p></div>
-                <div className="rounded-xl bg-canvas p-4"><p className="text-xs text-muted">آخر درجة</p><p className="mt-1 text-2xl font-extrabold text-navy">١٠٠٪</p></div>
-              </div>
-              <div className="flex items-center gap-3 rounded-xl border border-gold/30 bg-gold-light p-4">
-                <BadgeCheck className="h-5 w-5 text-amber-700" />
-                <p className="text-xs font-bold text-amber-900">طلب دفع قيد المراجعة — سيظهر فوراً بعد اعتماد الإدارة</p>
+              <div className="space-y-3">
+                {[t('landing.feature1Title'), t('landing.feature2Title'), t('landing.feature3Title')].map((name, index) => (
+                  <div key={name} className="flex items-center gap-3 rounded-2xl bg-white/5 px-4 py-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gold/20 text-sm font-extrabold text-gold">{index + 1}</div>
+                    <div className="flex-1">
+                      <p className="text-sm font-bold">{name}</p>
+                      <p className="text-[11px] text-slate-300">Video + PDF + Quiz</p>
+                    </div>
+                    {index === 0 ? <CheckCircle2 className="h-5 w-5 text-green-400" /> : <PlayCircle className="h-5 w-5 text-slate-400" />}
+                  </div>
+                ))}
               </div>
             </div>
-          </Card>
+          </div>
         </div>
       </section>
 
-      <section id="features" className="bg-white py-16">
-        <div className="mx-auto max-w-7xl px-5 md:px-9">
-          <h2 className="text-center text-2xl font-extrabold text-navy md:text-3xl">كل ما تحتاجه للتعلّم في مكان واحد</h2>
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {features.map(({ icon: Icon, title, text }) => (
-              <Card key={title} className="p-6 transition hover:-translate-y-1 hover:shadow-lift">
-                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-teal-light text-teal-dark"><Icon className="h-5 w-5" /></div>
-                <h3 className="font-extrabold text-navy">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{text}</p>
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="text-sm font-bold text-teal">{t('landing.features')}</p>
+          <h2 className="mt-2 text-3xl font-extrabold text-navy sm:text-4xl">{t('landing.heroTitle')}</h2>
+          <p className="mt-3 text-sm leading-relaxed text-muted">{t('landing.heroSubtitle')}</p>
+        </div>
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {features.map(({ icon: Icon, title, text }) => (
+            <Card key={title} className="p-6 transition hover:-translate-y-1 hover:shadow-lift">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-light text-teal"><Icon className="h-6 w-6" /></div>
+              <h3 className="text-base font-extrabold text-navy">{title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">{text}</p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <section className="bg-surface py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-sm font-bold text-teal">{t('landing.howTitle')}</p>
+            <h2 className="mt-2 text-3xl font-extrabold text-navy">{t('landing.startNow')}</h2>
+          </div>
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {steps.map((step) => (
+              <Card key={step.num} className="p-6 text-center">
+                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-navy text-lg font-extrabold text-white">{step.num}</div>
+                <h3 className="text-base font-extrabold text-navy">{step.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted">{step.text}</p>
               </Card>
             ))}
           </div>
         </div>
       </section>
 
-      {showDemoAccounts && (
-        <section id="demo" className="mx-auto max-w-7xl px-5 py-16 md:px-9">
-          <Card className="p-7">
-            <div className="flex items-start gap-4">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold-light text-amber-800"><ShieldCheck className="h-5 w-5" /></div>
-              <div className="flex-1">
-                <h2 className="text-xl font-extrabold text-navy">حسابات تجريبية جاهزة</h2>
-                <p className="mt-1 text-sm text-muted">هذه بيانات تجريبية محلية للتجربة فقط — لا تستخدمها في إنتاج حقيقي.</p>
-                <div className="mt-5 grid gap-3 md:grid-cols-2">
-                  {[
-                    { role: 'طالب', email: 'student@samuelacademy.com', pass: 'Student@12345', to: '/login' },
-                    { role: 'مدير / معلم', email: 'admin@samuelacademy.com', pass: 'Admin@12345', to: '/login' },
-                  ].map((a) => (
-                    <div key={a.role} className="rounded-xl border border-slate-200 bg-canvas p-4">
-                      <p className="text-sm font-extrabold text-navy">{a.role}</p>
-                      <p dir="ltr" className="code-ltr mt-1 text-left text-xs text-slate-600">{a.email}</p>
-                      <p dir="ltr" className="code-ltr text-left text-xs text-slate-600">{a.pass}</p>
-                      <Link to={a.to} className="mt-3 inline-flex text-xs font-bold text-teal-dark hover:underline">تسجيل الدخول ←</Link>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </Card>
-        </section>
-      )}
-
-      <section id="content" className="mx-auto max-w-7xl px-5 py-16 md:px-9">
-        <div className="grid gap-6 md:grid-cols-2">
-          <Card className="p-7">
-            <div className="mb-4 flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy code-ltr text-gold">{'< />'}</div>
-              <div><h3 className="font-extrabold text-navy">البرمجة وتقنية المعلومات</h3><p className="text-xs text-muted">مسارات عملية من الصفر</p></div>
-            </div>
-            <div className="space-y-2 text-sm text-slate-600">
-              <p>• أساسيات JavaScript</p><p>• Python للمبتدئين</p><p>• دروس، ملفات PDF، واختبارات قصيرة</p>
-            </div>
-          </Card>
-          <Card className="p-7">
-            <div className="mb-4 flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold-light text-xl font-extrabold text-amber-800 code-ltr">Py</div>
-              <div><h3 className="font-extrabold text-ink">بايثون للمبتدئين</h3><p className="text-xs text-muted">مسار عملي من الصفر</p></div>
-            </div>
-            <div className="space-y-2 text-sm text-muted">
-              <p>• تجهيز بيئة العمل وأول برنامج</p><p>• الأرقام والنصوص والقوائم</p><p>• مشروع دفتر ملاحظات</p>
-            </div>
-          </Card>
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+        <div className="rounded-3xl bg-navy px-6 py-10 text-center text-white sm:px-10">
+          <GraduationCap className="mx-auto mb-4 h-10 w-10 text-gold" />
+          <h2 className="text-3xl font-extrabold">{t('landing.ctaTitle')}</h2>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-200">{t('landing.ctaText')}</p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link to="/register"><Button size="lg">{t('landing.createFreeAccount')}</Button></Link>
+            <Link to="/login"><Button size="lg" variant="outline" className="border-white/30 text-white hover:bg-white/10 hover:text-white">{t('landing.haveAccountLogin')}</Button></Link>
+          </div>
         </div>
       </section>
     </div>

@@ -4,6 +4,7 @@ import { ArrowLeft, Award, BookOpen, CheckCircle2, Clock3, CreditCard, PlayCircl
 import { api, queryKeys } from '../../lib/api';
 import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar, Spinner, StatCard, formatDate, formatMoney } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../i18n';
 
 interface DashboardData {
   enrolled: Array<{
@@ -18,11 +19,11 @@ interface DashboardData {
   stats: { courses: number; completedLessons: number; averageProgress: number; examsTaken: number };
 }
 
-const typeLabels: Record<string, string> = {
-  MONTHLY: 'اشتراك شهري', TERM: 'اشتراك فصلي', UNIT: 'وحدة', LESSON: 'درس', EXAM_PACKAGE: 'باقة أسئلة',
-};
+function useTypeLabels(t:(k:any)=>string): Record<string,string> { return { MONTHLY: t('student.monthly'), TERM: t('student.term'), UNIT: t('student.unit'), LESSON: t('student.lesson'), EXAM_PACKAGE: t('student.examPackage') }; }
 
 export default function StudentDashboard() {
+  const { t } = useI18n();
+  const typeLabels = useTypeLabels(t);
   const { user } = useAuth();
   const { data, isLoading, isError } = useQuery({
     queryKey: queryKeys.dashboard,
@@ -30,7 +31,7 @@ export default function StudentDashboard() {
   });
 
   if (isLoading) return <Spinner />;
-  if (isError) return <div className="text-sm text-rose-600">تعذّر تحميل لوحة الطالب.</div>;
+  if (isError) return <div className="text-sm text-rose-600">{t('error.loadFailed')}</div>;
   if (!data) return null;
 
   const totalAvailableLessons = data.enrolled.reduce((sum, course) => sum + course.totalLessons, 0);
@@ -38,21 +39,21 @@ export default function StudentDashboard() {
   return (
     <div className="animate-fade-up">
       <PageHeader
-        title={`أهلاً ${user?.name?.split(' ')[0]} 👋`}
-        subtitle="هذه نظرة سريعة على تقدّمك والخطوة التالية في رحلتك"
+        title={`${t('student.helloName')} ${user?.name?.split(' ')[0] || ''} 👋`}
+        subtitle={t('student.dashboardSub')}
         action={<Link to="/app/catalog"><Button variant="outline">تصفّح الكورسات <ArrowLeft className="h-4 w-4" /></Button></Link>}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="كورساتي" value={data.stats.courses} icon={<BookOpen className="h-5 w-5" />} note="كورسات تملك صلاحية الوصول إليها" />
-        <StatCard label="دروس مكتملة" value={data.stats.completedLessons} icon={<CheckCircle2 className="h-5 w-5" />} note={`من إجمالي ${totalAvailableLessons} درس متاح`} />
-        <StatCard label="متوسط التقدّم" value={`${data.stats.averageProgress}%`} icon={<TrendingUp className="h-5 w-5" />} note="عبر جميع كورساتك" />
-        <StatCard label="اختبارات أجريتها" value={data.stats.examsTaken} icon={<Award className="h-5 w-5" />} note="مع تصحيح فوري" />
+        <StatCard label={t('student.myCourses')} value={data.stats.courses} icon={<BookOpen className="h-5 w-5" />} note={t('student.coursesYouHaveAccessTo')} />
+        <StatCard label={t('student.lessonsCompleted')} value={data.stats.completedLessons} icon={<CheckCircle2 className="h-5 w-5" />} note={`${t('student.outOf')} ${totalAvailableLessons} ${t('student.availableLessonsCount')}`} />
+        <StatCard label={t('student.avgProgress')} value={`${data.stats.averageProgress}%`} icon={<TrendingUp className="h-5 w-5" />} note={t('student.acrossAllCourses')} />
+        <StatCard label={t('student.examsTakenCount')} value={data.stats.examsTaken} icon={<Award className="h-5 w-5" />} note={t('student.withInstantCorrection')} />
       </div>
 
       {data.continueLearning.length > 0 && (
         <section className="mt-8">
-          <div className="mb-4 flex items-center gap-2"><PlayCircle className="h-5 w-5 text-teal" /><h2 className="text-lg font-extrabold text-navy">أكمل من حيث توقفت</h2></div>
+          <div className="mb-4 flex items-center gap-2"><PlayCircle className="h-5 w-5 text-teal" /><h2 className="text-lg font-extrabold text-navy">{t('student.continueLearning')}</h2></div>
           <div className="grid gap-4 lg:grid-cols-3">
             {data.continueLearning.map((item) => (
               <Card key={item.courseId} className="p-5 transition hover:shadow-lift">
@@ -147,7 +148,7 @@ export default function StudentDashboard() {
           </section>
 
           <section>
-            <h2 className="mb-4 text-lg font-extrabold text-navy">مشترياتي</h2>
+            <h2 className="mb-4 text-lg font-extrabold text-navy">{t('student.purchasesTitle')}</h2>
             <Card className="divide-y divide-slate-100">
               {data.purchases.length === 0 && <p className="p-5 text-sm text-muted">لا توجد مشتريات بعد.</p>}
               {data.purchases.slice(0, 4).map((purchase) => (
@@ -156,7 +157,7 @@ export default function StudentDashboard() {
                     <p className="text-sm font-bold text-navy">{purchase.productName}</p>
                     <p className="text-xs text-muted">{typeLabels[purchase.type] ?? purchase.type}</p>
                   </div>
-                  <Badge tone={purchase.permanent ? 'teal' : 'navy'}>{purchase.permanent ? 'دائم' : formatDate(purchase.expiresAt)}</Badge>
+                  <Badge tone={purchase.permanent ? 'teal' : 'navy'}>{purchase.permanent ? {t('student.permanent')} : formatDate(purchase.expiresAt)}</Badge>
                 </div>
               ))}
             </Card>

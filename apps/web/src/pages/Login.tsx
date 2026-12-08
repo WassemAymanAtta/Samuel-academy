@@ -6,146 +6,155 @@ import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { Alert, Button, Card, Field, TextInput } from '../components/ui';
 import { errorMessage, useAuth } from '../context/AuthContext';
 import { usePublicConfig } from '../hooks/usePublicConfig';
+import { useI18n } from '../i18n';
 
 const demoAccounts = [
-  { label: 'طالب', email: 'student@samuelacademy.com', password: 'Student@12345' },
-  { label: 'مدير / معلم', email: 'admin@samuelacademy.com', password: 'Admin@12345' },
+  { labelKey: 'auth.demoStudent' as const, email: 'student@samuelacademy.com', password: 'Student@12345' },
+  { labelKey: 'auth.demoAdmin' as const, email: 'admin@samuelacademy.com', password: 'Admin@12345' },
 ];
 
 export default function Login() {
   const { login, loginWithGoogle } = useAuth();
   const config = usePublicConfig();
+  const { t } = useI18n();
   const showDemoAccounts = config.data?.demoMode === true;
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
-  const [error, setError] = useState(() => sessionStorage.getItem('sa_session_notice') ?? '');
-  const [info, setInfo] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname;
 
-  const from = (location.state as { from?: string } | null)?.from;
-
-  async function submit(event: FormEvent) {
+  async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (loading) return;
+    setBusy(true);
     setError('');
-    setInfo('');
-    setLoading(true);
     try {
       const user = await login(email, password);
-      sessionStorage.removeItem('sa_session_notice');
-      navigate(from || (user.role === 'ADMIN' ? '/admin' : '/app'), { replace: true });
+      navigate(from ?? (user.role === 'ADMIN' ? '/admin' : '/app'), { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
-  async function googleSignIn(credential: string) {
-    if (loading) return;
+  async function onGoogle(idToken: string) {
+    setBusy(true);
     setError('');
-    setInfo('');
-    setLoading(true);
     try {
-      const result = await loginWithGoogle(credential);
-      if (result.token && result.user) {
-        sessionStorage.removeItem('sa_session_notice');
-        navigate(from || (result.user.role === 'ADMIN' ? '/admin' : '/app'), { replace: true });
-        return;
-      }
-      setInfo(result.message ?? 'تم إنشاء حسابك بحالة Pending. سيتم تفعيله بعد موافقة الإدارة.');
+      const user = await loginWithGoogle(idToken);
+      navigate(from ?? (user.role === 'ADMIN' ? '/admin' : '/app'), { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
   return (
-    <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-6xl items-center gap-10 px-5 py-12 md:grid-cols-2 md:px-9">
-      <div className="hidden md:block">
-        <Logo />
-        <h1 className="mt-10 text-3xl font-extrabold leading-snug text-navy">أهلاً بعودتك 👋</h1>
-        <p className="mt-4 max-w-md text-sm leading-loose text-muted">سجّل الدخول لمتابعة دروسك، مراجعة درجاتك، أو إدارة المحتوى والطلبات من لوحة التحكم.</p>
+    <div className="min-h-screen bg-navy px-4 py-8 sm:px-6 sm:py-10">
+      <div className="mx-auto grid w-full max-w-5xl items-center gap-8 lg:grid-cols-2 lg:gap-10">
+        <div className="hidden text-white lg:block">
+          <Logo className="mb-10" />
+          <p className="text-sm font-bold uppercase tracking-widest text-gold">Samuel Academy</p>
+          <h1 className="mt-3 text-5xl font-extrabold leading-tight">{t('auth.welcomeBack')}</h1>
+          <p className="mt-4 max-w-md text-base leading-relaxed text-slate-300">{t('auth.loginSubtitle')}</p>
+          {showDemoAccounts ? (
+            <div className="mt-10 space-y-3 rounded-3xl border border-white/10 bg-white/5 p-5">
+              <p className="text-xs font-bold uppercase tracking-widest text-gold/90">{t('auth.demoQuickFill')}</p>
+              {demoAccounts.map((account) => (
+                <button
+                  key={account.email}
+                  type="button"
+                  onClick={() => { setEmail(account.email); setPassword(account.password); setError(''); }}
+                  className="flex w-full items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-right transition hover:border-gold/40 hover:bg-white/10"
+                >
+                  <div>
+                    <p className="text-xs font-bold text-teal-100">{t(account.labelKey)} ? DEMO</p>
+                    <p className="code-ltr mt-1 text-left text-[11px] text-slate-300">{account.email}</p>
+                  </div>
+                  <span className="rounded-lg bg-gold-light px-2.5 py-1 text-[10px] font-extrabold text-amber-800">DEMO</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-10 rounded-3xl border border-white/10 bg-white/5 p-5 text-sm leading-relaxed text-slate-200">
+              <p className="font-bold text-white">{t('auth.pendingNotice')}</p>
+            </div>
+          )}
+        </div>
 
-        {showDemoAccounts ? (
-          <div className="mt-9 space-y-3">
-            <p className="mb-4 text-xs font-extrabold text-slate-500">حسابات تجريبية سريعة</p>
-            {demoAccounts.map((account) => (
-              <button
-                key={account.email}
-                onClick={() => { setEmail(account.email); setPassword(account.password); }}
-                className="flex w-full items-start justify-between rounded-xl border border-slate-200 bg-white p-4 text-right transition hover:border-teal/40 hover:shadow-sm"
-              >
-                <div>
-                  <p className="text-xs font-bold text-teal-dark">حساب {account.label} التجريبي · DEMO</p>
-                  <p dir="ltr" className="code-ltr mt-1 text-left text-xs text-slate-500">{account.email}</p>
-                  <p dir="ltr" className="code-ltr text-left text-xs text-slate-500">{account.password}</p>
-                </div>
-                <span className="rounded-lg bg-gold-light px-2.5 py-1 text-[10px] font-extrabold text-amber-800">DEMO</span>
-              </button>
-            ))}
+        <Card className="mx-auto w-full max-w-md p-6 sm:p-8">
+          <div className="mb-6 flex justify-center lg:hidden"><Logo compact /></div>
+          <h2 className="text-2xl font-extrabold text-navy">{t('auth.loginTitle')}</h2>
+          <p className="mt-1 text-sm text-muted">{t('auth.loginSubtitle')}</p>
+
+          {error && <Alert tone="error" className="mt-4">{error}</Alert>}
+
+          <form onSubmit={onSubmit} className="mt-6 space-y-4">
+            <Field label={t('common.email')}>
+              <div className="relative">
+                <Mail className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
+                <TextInput required dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="!pr-10 text-left" placeholder={t('auth.emailPlaceholder')} />
+              </div>
+            </Field>
+            <Field label={t('common.password')}>
+              <div className="relative">
+                <LockKeyhole className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
+                <TextInput required dir="ltr" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} className="!px-10 text-left" placeholder={t('auth.passwordPlaceholder')} />
+                <button type="button" onClick={() => setShow(!show)} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted">
+                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </Field>
+            <Button type="submit" loading={busy} className="w-full">{t('common.login')}</Button>
+          </form>
+
+          <div className="mt-5">
+            <div className="mb-4 flex items-center gap-3 text-[11px] font-bold text-muted">
+              <span className="h-px flex-1 bg-line" />
+              <span>{t('common.or')}</span>
+              <span className="h-px flex-1 bg-line" />
+            </div>
+            <GoogleAuthButton
+              disabled={busy}
+              onCredential={onGoogle}
+              onError={(message) => setError(message)}
+            />
           </div>
-        ) : (
-          <p className="mt-9 max-w-md rounded-xl bg-gold-light p-3 text-xs leading-relaxed text-amber-900">
-            الحسابات الجديدة تبدأ بحالة <strong>Pending</strong> ولا يمكن تسجيل الدخول قبل موافقة الإدارة.
+
+          {showDemoAccounts && (
+            <div className="mt-5 space-y-2 rounded-2xl border border-line bg-canvas p-3 lg:hidden">
+              <p className="px-1 text-[11px] font-extrabold text-navy">{t('auth.demoQuickFill')}</p>
+              {demoAccounts.map((account) => (
+                <button
+                  key={account.email}
+                  type="button"
+                  onClick={() => { setEmail(account.email); setPassword(account.password); setError(''); }}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2.5 text-right shadow-sm"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-xs font-bold text-navy">{t(account.labelKey)}</span>
+                    <span className="code-ltr mt-0.5 block truncate text-left text-[10px] text-muted">{account.email}</span>
+                  </span>
+                  <span className="shrink-0 rounded-lg bg-teal-light px-2 py-1 text-[10px] font-extrabold text-teal-dark">{t('auth.fill')}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <p className="mt-6 text-center text-sm text-muted">
+            {t('auth.noAccount')}{' '}
+            <Link to="/register" className="font-bold text-teal-dark hover:underline">{t('auth.createAccount')}</Link>
           </p>
-        )}
+          <Link to="/" className="mt-4 flex items-center justify-center gap-1 text-xs font-bold text-muted hover:text-navy">
+            <ArrowLeft className="h-3.5 w-3.5" /> {t('error.goHome')}
+          </Link>
+        </Card>
       </div>
-
-      <Card className="p-7 md:p-9">
-        <div className="mb-7 text-center md:hidden"><Logo /></div>
-        <h2 className="text-2xl font-extrabold text-navy">تسجيل الدخول</h2>
-        <p className="mt-1 text-sm text-muted">أدخل بيانات حسابك للمتابعة</p>
-
-        {error && <div className="mt-5"><Alert kind="error">{error}</Alert></div>}
-        {info && <div className="mt-5"><Alert kind="info">{info}</Alert></div>}
-
-        <form onSubmit={submit} className="mt-7 space-y-5">
-          <Field label="البريد الإلكتروني">
-            <div className="relative">
-              <Mail className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <TextInput type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="pr-10 code-ltr text-left" dir="ltr" />
-            </div>
-          </Field>
-          <Field label="كلمة المرور">
-            <div className="relative">
-              <LockKeyhole className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <TextInput type={show ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="pl-11 pr-10 code-ltr text-left" dir="ltr" />
-              <button type="button" onClick={() => setShow(!show)} className="absolute left-0 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-50 hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/30" aria-label="إظهار كلمة المرور">
-                {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </Field>
-          <Button type="submit" loading={loading} className="w-full">تسجيل الدخول <ArrowLeft className="h-4 w-4" /></Button>
-        </form>
-
-        <GoogleAuthButton onCredential={(credential) => void googleSignIn(credential)} disabled={loading} />
-
-        {showDemoAccounts && (
-          <div className="mt-6 grid gap-2 md:hidden">
-            <p className="text-[11px] font-extrabold text-slate-500">حسابات تجريبية سريعة</p>
-            {demoAccounts.map((account) => (
-              <button
-                key={account.email}
-                onClick={() => { setEmail(account.email); setPassword(account.password); }}
-                className="flex items-center justify-between rounded-lg border border-slate-200 bg-canvas p-3 text-right transition hover:border-teal/40"
-              >
-                <div>
-                  <span className="block text-[11px] font-bold text-teal-dark">حساب {account.label}</span>
-                  <span dir="ltr" className="code-ltr text-[11px] text-slate-500">{account.email} / {account.password}</span>
-                </div>
-                <span className="shrink-0 rounded-lg bg-gold-light px-2.5 py-1 text-[10px] font-extrabold text-amber-800">DEMO</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <p className="mt-7 text-center text-sm text-muted">ليس لديك حساب؟ <Link to="/register" className="font-extrabold text-teal-dark hover:underline">أنشئ حساب طالب</Link></p>
-      </Card>
     </div>
   );
 }

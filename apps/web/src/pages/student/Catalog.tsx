@@ -5,6 +5,7 @@ import { ArrowLeft, BookOpen, Layers, Search } from 'lucide-react';
 import { api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Card, EmptyState, PageHeader, Spinner, TextInput } from '../../components/ui';
 import { errorMessage } from '../../context/AuthContext';
+import { useI18n } from '../../i18n';
 
 interface Subject {
   id: string; name: string; slug: string; description: string | null; icon: string | null;
@@ -12,6 +13,7 @@ interface Subject {
 }
 
 export default function Catalog() {
+  const { t } = useI18n();
   const [search, setSearch] = useState('');
   const { data, isLoading, error } = useQuery({
     queryKey: queryKeys.subjects,

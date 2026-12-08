@@ -1,109 +1,121 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, User } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { Alert, Button, Card, Field, TextInput } from '../components/ui';
 import { errorMessage, useAuth } from '../context/AuthContext';
+import { useI18n } from '../i18n';
 
 export default function Register() {
   const { register, loginWithGoogle } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [show, setShow] = useState(false);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [pendingMessage, setPendingMessage] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  function update(key: keyof typeof form, value: string) {
-    setForm((prev) => ({ ...prev, [key]: value }));
-  }
-
-  async function submit(event: FormEvent) {
+  async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (password !== confirmPassword) { setError(t('auth.passwordMismatch')); return; }
+    setBusy(true);
     setError('');
-    if (form.password !== form.confirm) return setError('كلمتا المرور غير متطابقتين');
-    setLoading(true);
     try {
-      await register({ name: form.name, email: form.email, password: form.password, phone: form.phone || undefined });
-      setPending(true);
+      const user = await register(name, email, password);
+      navigate(user.role === 'ADMIN' ? '/admin' : '/app', { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
-  async function googleSignUp(credential: string) {
-    if (loading) return;
+  async function onGoogle(idToken: string) {
+    setBusy(true);
     setError('');
-    setLoading(true);
     try {
-      const result = await loginWithGoogle(credential);
-      if (result.token) {
-        navigate('/app', { replace: true });
-        return;
-      }
-      setPendingMessage(result.message ?? '');
-      setPending(true);
+      const user = await loginWithGoogle(idToken);
+      navigate(user.role === 'ADMIN' ? '/admin' : '/app', { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
   return (
-    <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-6xl items-center gap-10 px-5 py-12 md:grid-cols-2 md:px-9">
-      <div className="hidden md:block">
-        <Logo />
-        <h1 className="mt-10 text-3xl font-extrabold leading-snug text-navy">ابدأ رحلتك معنا اليوم</h1>
-        <p className="mt-4 max-w-md text-sm leading-loose text-muted">أنشئ حساب طالب جديد، وتصفّح الكورسات، واشترِ ما يناسبك، وتابع تقدّمك خطوة بخطوة.</p>
-        <ul className="mt-8 space-y-3 text-sm font-bold text-slate-600">
-          <li>✓ حسابك مجاني تماماً</li><li>✓ تصفح المحتوى قبل الشراء</li><li>✓ لوحة تقدّم ودرجات مفصّلة</li>
-        </ul>
-      </div>
-      <Card className="p-7 md:p-9">
-        <div className="mb-7 text-center md:hidden"><Logo /></div>
-        <h2 className="text-2xl font-extrabold text-navy">إنشاء حساب طالب</h2>
-        <p className="mt-1 text-sm text-muted">بياناتك محفوظة بأمان في قاعدة البيانات</p>
-        {pending ? (
-          <div className="mt-7 space-y-4">
-            <Alert kind="success">
-              {pendingMessage || (
-                <>
-                  تم إنشاء حسابك بحالة <strong>Pending</strong>. يحتاج موافقة الإدارة قبل تسجيل الدخول واستخدام المنصة.
-                </>
-              )}
-            </Alert>
-            <p className="text-center text-sm text-muted">ستتمكن من الدخول فور اعتماد حسابك من لوحة الإدارة.</p>
-            <Link to="/login" className="block"><Button className="w-full">العودة إلى تسجيل الدخول</Button></Link>
+    <div className="min-h-screen bg-navy px-4 py-8 sm:px-6 sm:py-10">
+      <div className="mx-auto grid w-full max-w-5xl items-center gap-8 lg:grid-cols-2 lg:gap-10">
+        <div className="hidden text-white lg:block">
+          <Logo className="mb-10" />
+          <p className="text-sm font-bold uppercase tracking-widest text-gold">Samuel Academy</p>
+          <h1 className="mt-3 text-5xl font-extrabold leading-tight">{t('auth.registerTitle')}</h1>
+          <p className="mt-4 max-w-md text-base leading-relaxed text-slate-300">{t('auth.registerSubtitle')}</p>
+          <div className="mt-10 rounded-3xl border border-white/10 bg-white/5 p-5 text-sm leading-relaxed text-slate-200">
+            <p className="font-bold text-white">{t('auth.pendingNotice')}</p>
           </div>
-        ) : (
-          <form onSubmit={submit} className="mt-7 space-y-4">
-            {error && <Alert kind="error">{error}</Alert>}
-          <Field label="الاسم الكامل">
-            <TextInput required value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="اسمك" />
-          </Field>
-          <Field label="البريد الإلكتروني">
-            <TextInput required type="email" dir="ltr" className="code-ltr text-left" value={form.email} onChange={(e) => update('email', e.target.value)} placeholder="you@example.com" />
-          </Field>
-          <Field label="رقم الهاتف (اختياري)">
-            <TextInput dir="ltr" className="code-ltr text-left" value={form.phone} onChange={(e) => update('phone', e.target.value)} placeholder="01xxxxxxxxx" />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="كلمة المرور">
-              <TextInput required minLength={12} maxLength={100} type="password" dir="ltr" className="code-ltr text-left" value={form.password} onChange={(e) => update('password', e.target.value)} placeholder="12 حرفاً فأكثر" />
+        </div>
+
+        <Card className="mx-auto w-full max-w-md p-6 sm:p-8">
+          <div className="mb-6 flex justify-center lg:hidden"><Logo compact /></div>
+          <h2 className="text-2xl font-extrabold text-navy">{t('auth.createAccount')}</h2>
+          <p className="mt-1 text-sm text-muted">{t('auth.registerSubtitle')}</p>
+
+          {error && <Alert tone="error" className="mt-4">{error}</Alert>}
+
+          <form onSubmit={onSubmit} className="mt-6 space-y-4">
+            <Field label={t('auth.fullName')}>
+              <div className="relative">
+                <User className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
+                <TextInput required value={name} onChange={(e) => setName(e.target.value)} className="!pr-10" placeholder={t('auth.fullNamePlaceholder')} />
+              </div>
             </Field>
-            <Field label="تأكيد كلمة المرور">
-              <TextInput required type="password" dir="ltr" className="code-ltr text-left" value={form.confirm} onChange={(e) => update('confirm', e.target.value)} placeholder="••••••••" />
+            <Field label={t('common.email')}>
+              <div className="relative">
+                <Mail className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
+                <TextInput required dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="!pr-10 text-left" placeholder={t('auth.emailPlaceholder')} />
+              </div>
             </Field>
-          </div>
-            <Button loading={loading} className="w-full">إنشاء الحساب</Button>
+            <Field label={t('common.password')}>
+              <div className="relative">
+                <LockKeyhole className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
+                <TextInput required dir="ltr" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} className="!px-10 text-left" placeholder={t('auth.passwordPlaceholder')} />
+                <button type="button" onClick={() => setShow(!show)} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted">
+                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </Field>
+            <Field label={t('auth.confirmPassword')}>
+              <div className="relative">
+                <LockKeyhole className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
+                <TextInput required dir="ltr" type={show ? 'text' : 'password'} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="!pr-10 text-left" placeholder={t('auth.passwordPlaceholder')} />
+              </div>
+            </Field>
+            <Button type="submit" loading={busy} className="w-full">{t('common.register')}</Button>
           </form>
-        )}
-        {!pending && <GoogleAuthButton onCredential={(credential) => void googleSignUp(credential)} disabled={loading} />}
-        <p className="mt-6 text-center text-sm text-muted">لديك حساب بالفعل؟ <Link to="/login" className="font-extrabold text-teal-dark hover:underline">سجّل الدخول</Link></p>
-      </Card>
+
+          <div className="mt-5">
+            <div className="mb-4 flex items-center gap-3 text-[11px] font-bold text-muted">
+              <span className="h-px flex-1 bg-line" />
+              <span>{t('common.or')}</span>
+              <span className="h-px flex-1 bg-line" />
+            </div>
+            <GoogleAuthButton disabled={busy} onCredential={onGoogle} onError={(message) => setError(message)} />
+          </div>
+
+          <p className="mt-6 text-center text-sm text-muted">
+            {t('auth.haveAccount')}{' '}
+            <Link to="/login" className="font-bold text-teal-dark hover:underline">{t('common.login')}</Link>
+          </p>
+          <Link to="/" className="mt-4 flex items-center justify-center gap-1 text-xs font-bold text-muted hover:text-navy">
+            <ArrowLeft className="h-3.5 w-3.5" /> {t('error.goHome')}
+          </Link>
+        </Card>
+      </div>
     </div>
   );
 }

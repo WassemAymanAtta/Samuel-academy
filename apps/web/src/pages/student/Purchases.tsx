@@ -5,6 +5,7 @@ import { CheckCircle2, Clock3, CreditCard, Package, XCircle } from 'lucide-react
 import { usePublicConfig } from '../../hooks/usePublicConfig';
 import { ApiError, api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Select, Spinner, TextArea, TextInput, formatDate, formatMoney } from '../../components/ui';
+import { useI18n } from '../../i18n';
 
 interface Product {
   id: string; name: string; description: string | null; type: string; priceCents: number; durationDays: number | null;
@@ -22,6 +23,7 @@ const statusLabels: Record<string, string> = { PENDING: 'قيد المراجعة
 const methodLabels: Record<string, string> = { INSTAPAY: 'InstaPay', EWALLET: 'محفظة إلكترونية' };
 
 export default function Purchases() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Product | null>(null);
   const [method, setMethod] = useState<'INSTAPAY' | 'EWALLET'>('INSTAPAY');
@@ -247,17 +249,17 @@ export default function Purchases() {
                 <option value="EWALLET">محفظة إلكترونية (E-wallet)</option>
               </Select>
             </Field>
-            <Field label="رقم العملية / المرجع" hint="اكتب الرقم الذي يظهر لك بعد إتمام التحويل التجريبي.">
+            <Field label={t('student.referenceNumber')} hint="اكتب الرقم الذي يظهر لك بعد إتمام التحويل التجريبي.">
               <TextInput required minLength={3} maxLength={100} dir="ltr" className="code-ltr text-left" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="DEMO-REF-12345" />
             </Field>
-            <Field label="ملاحظة (اختياري)">
+            <Field label={t('student.noteOptional')}>
               <TextArea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="أي تفاصيل تريد إضافتها للإدارة..." />
             </Field>
 
             {error && <Alert kind="error">{error}</Alert>}
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setSelected(null)}>إلغاء</Button>
-              <Button type="submit" loading={submit.isPending}>إرسال الطلب</Button>
+              <Button type="button" variant="ghost" onClick={() => setSelected(null)}>{t('common.cancel')}</Button>
+              <Button type="submit" loading={submit.isPending}>{t('common.submit')} الطلب</Button>
             </div>
           </form>
         )}

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, ClipboardList, Lock, XCircle } from 'lucide-react';
 import { ApiError, api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Button, Card, Spinner } from '../../components/ui';
+import { useI18n } from '../../i18n';
 
 interface Question {
   id: string; type: 'MCQ' | 'TRUE_FALSE' | 'MULTIPLE_SELECT' | 'SHORT_ANSWER';
@@ -49,6 +50,7 @@ const typeLabels = { MCQ: 'اختيار من متعدد', TRUE_FALSE: 'صح / خ
 const AUTO_SUBMIT_LEAD_MS = 3000;
 
 export default function ExamPage() {
+  const { t } = useI18n();
   const { id } = useParams();
   const queryClient = useQueryClient();
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
@@ -410,7 +412,7 @@ export default function ExamPage() {
         <div className="space-y-5">
           <div>
             <div className="mb-2 flex items-center justify-between text-xs font-bold text-muted">
-              <span>السؤال {current + 1} من {total}</span>
+              <span>{t('student.question')} {current + 1} من {total}</span>
               <span>{answeredCount} إجابة مسجّلة</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-slate-100">

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, ClipboardList, Download, ExternalLink, FileText, Lock, Maximize2, Minimize2, PlayCircle, Video, Volume2 } from 'lucide-react';
 import { ApiError, api, privateFileUrl, queryKeys } from '../../lib/api';
 import { Alert, Badge, Button, Card, Spinner, formatMoney } from '../../components/ui';
+import { useI18n } from '../../i18n';
 
 interface PdfFileMeta {
   id: string; originalName: string; mimeType: string; sizeBytes: number;
@@ -65,6 +66,7 @@ function MediaLink({ file, title }: { file: PdfFileMeta; title: string }) {
 }
 
 export default function LessonPage() {
+  const { t } = useI18n();
   const { id } = useParams();
   const queryClient = useQueryClient();
   const [message, setMessage] = useState('');

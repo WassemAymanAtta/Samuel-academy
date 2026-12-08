@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, Download, FileText, Lock, PlayCircle, Video } from 'lucide-react';
 import { api, privateFileUrl, queryKeys } from '../../lib/api';
 import { Badge, Button, Card, Spinner } from '../../components/ui';
+import { useI18n } from '../../i18n';
 
 interface PdfFileMeta {
   id: string; originalName: string; mimeType: string; sizeBytes: number;
@@ -35,6 +36,7 @@ function PdfDownload({ href, title, compact = false }: { href: string; title: st
 }
 
 export default function CoursePage() {
+  const { t } = useI18n();
   const { id } = useParams();
   const { data, isLoading, isError } = useQuery({
     queryKey: queryKeys.course(id!),
@@ -117,7 +119,7 @@ export default function CoursePage() {
                           {lesson.durationMinutes ? <span className="flex items-center gap-1"><Video className="h-3 w-3" /> {lesson.durationMinutes} دقيقة</span> : null}
                           {lesson.mediaFile && <span className="flex items-center gap-1"><Video className="h-3 w-3" /> {lesson.mediaFile.mimeType.startsWith('audio') ? 'MP3' : 'MP4'}</span>}
                           {(lesson.pdfFile || lesson.pdfUrl) && <span className="flex items-center gap-1"><FileText className="h-3 w-3" /> ملف PDF</span>}
-                          {done && <span className="font-bold text-teal-dark">مكتمل</span>}
+                          {done && <span className="font-bold text-teal-dark">{t('student.completedLessons')}</span>}
                         </p>
                       </div>
                       {lesson.unlocked ? (

@@ -14,7 +14,6 @@ import {
   LogOut,
   Menu,
   Package,
-  Settings2,
   TrendingUp,
   User,
   UserCheck,
@@ -28,29 +27,9 @@ import { ThemeToggle } from '../context/ThemeContext';
 import { LanguageToggle } from '../context/LanguageContext';
 import { Button } from './ui';
 import { api } from '../lib/api';
+import { useI18n } from '../i18n';
 
-const studentNav = [
-  { to: '/app', label: 'الرئيسية', short: 'الرئيسية', icon: Home, end: true },
-  { to: '/app/catalog', label: 'المواد والكورسات', short: 'الكورسات', icon: Library },
-  { to: '/app/purchases', label: 'مشترياتي والدفع', short: 'الدفع', icon: Wallet },
-  { to: '/app/results', label: 'درجاتي', short: 'درجاتي', icon: ClipboardList },
-  { to: '/app/profile', label: 'الملف الشخصي', short: 'ملفي', icon: User },
-];
-
-const adminNav = [
-  { to: '/admin', label: 'نظرة عامة', short: 'الرئيسية', icon: LayoutDashboard, end: true },
-  { to: '/admin/students', label: 'الطلاب', short: 'الطلاب', icon: Users },
-  { to: '/admin/students/pending', label: 'طلبات التسجيل', short: 'التسجيل', icon: UserCheck },
-  { to: '/admin/content', label: 'المواد والمحتوى', short: 'المحتوى', icon: BookOpen },
-  { to: '/admin/exams', label: 'الأسئلة والاختبارات', short: 'الاختبارات', icon: ClipboardList },
-  { to: '/admin/products', label: 'الباقات والأسعار', short: 'الباقات', icon: Package },
-  { to: '/admin/discounts', label: 'الخصومات والأكواد', short: 'الخصومات', icon: BadgePercent },
-  { to: '/admin/payments', label: 'طلبات الدفع', short: 'الدفع', icon: CreditCard },
-  { to: '/admin/progress', label: 'تقدم الطلاب', short: 'التقدم', icon: TrendingUp },
-  { to: '/admin/profile', label: 'الملف الشخصي', short: 'ملفي', icon: User },
-];
-
-function NavItems({ items, onNavigate }: { items: typeof studentNav; onNavigate?: () => void }) {
+function NavItems({ items, onNavigate }: { items: { to: string; label: string; icon: any; end?: boolean }[]; onNavigate?: () => void }) {
   return (
     <nav className="space-y-1.5">
       {items.map(({ to, label, icon: Icon, end }) => (
@@ -90,21 +69,22 @@ const notificationTones: Record<NotificationItem['type'], string> = {
   SYSTEM: 'bg-slate-100 text-slate-600',
 };
 
-function timeAgo(value: string) {
-  const minutes = Math.floor((Date.now() - new Date(value).getTime()) / 60000);
-  if (minutes < 1) return 'الآن';
-  if (minutes < 60) return `منذ ${minutes} دقيقة`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `منذ ${hours} ساعة`;
-  const days = Math.floor(hours / 24);
-  return days === 1 ? 'منذ يوم' : `منذ ${days} أيام`;
-}
-
 function NotificationBell() {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  function timeAgo(value: string) {
+    const minutes = Math.floor((Date.now() - new Date(value).getTime()) / 60000);
+    if (minutes < 1) return t('notif.ago.now');
+    if (minutes < 60) return t('notif.ago.minutes').replace('{n}', String(minutes));
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return t('notif.ago.hours').replace('{n}', String(hours));
+    const days = Math.floor(hours / 24);
+    return days === 1 ? t('notif.ago.day') : t('notif.ago.days').replace('{n}', String(days));
+  }
 
   async function load() {
     try {
@@ -149,13 +129,16 @@ function NotificationBell() {
     }
   }
 
+  const typeLabel = (type: NotificationItem['type']) =>
+    type === 'EXAM' ? t('notif.exam') : type === 'LESSON' ? t('notif.lesson') : type === 'COURSE' ? t('notif.course') : t('notif.system');
+
   return (
     <div className="relative" ref={containerRef}>
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
         className="relative flex h-9 w-9 items-center justify-center rounded-full text-navy transition hover:bg-slate-100"
-        aria-label="الإشعارات"
+        aria-label={t('nav.notifications')}
         aria-expanded={open}
       >
         <Bell className="h-[18px] w-[18px]" />
@@ -169,16 +152,16 @@ function NotificationBell() {
       {open && (
         <div className="absolute left-0 top-11 z-50 w-[min(88vw,21rem)] overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-lift animate-soft-pop">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <p className="text-sm font-extrabold text-navy">الإشعارات</p>
+            <p className="text-sm font-extrabold text-navy">{t('notif.title')}</p>
             {unread > 0 && (
               <button type="button" onClick={() => markRead()} className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-dark hover:underline">
-                <CheckCheck className="h-3.5 w-3.5" /> تعليم الكل كمقروء
+                <CheckCheck className="h-3.5 w-3.5" /> {t('notif.markAllRead')}
               </button>
             )}
           </div>
           <div className="max-h-96 overflow-y-auto">
             {items.length === 0 ? (
-              <p className="px-4 py-8 text-center text-xs font-bold text-muted">لا توجد إشعارات بعد. ستظهر هنا عند إضافة درس أو اختبار أو كورس جديد.</p>
+              <p className="px-4 py-8 text-center text-xs font-bold text-muted">{t('notif.empty')}</p>
             ) : (
               items.map((item) => {
                 const content = (
@@ -188,7 +171,7 @@ function NotificationBell() {
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-xs font-extrabold text-navy">{item.title}</p>
                         <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold ${notificationTones[item.type]}`}>
-                          {item.type === 'EXAM' ? 'اختبار' : item.type === 'LESSON' ? 'درس' : item.type === 'COURSE' ? 'كورس' : 'نظام'}
+                          {typeLabel(item.type)}
                         </span>
                       </div>
                       {item.body && <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted">{item.body}</p>}
@@ -214,13 +197,36 @@ function NotificationBell() {
   );
 }
 
-function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panelTitle: string }) {
+function DashboardShell({ kind }: { kind: 'student' | 'admin' }) {
+  const { t } = useI18n();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
 
-  // Close the drawer whenever the route changes, and support Escape / backdrop dismissal.
+  const items = kind === 'student'
+    ? [
+        { to: '/app', label: t('nav.home'), short: t('nav.home'), icon: Home, end: true },
+        { to: '/app/catalog', label: t('nav.catalog'), short: t('nav.courses'), icon: Library },
+        { to: '/app/purchases', label: t('nav.myPurchases'), short: t('nav.purchases'), icon: Wallet },
+        { to: '/app/results', label: t('nav.results'), short: t('nav.results'), icon: ClipboardList },
+        { to: '/app/profile', label: t('nav.profile'), short: t('nav.myProfile'), icon: User },
+      ]
+    : [
+        { to: '/admin', label: t('nav.dashboard'), short: t('nav.home'), icon: LayoutDashboard, end: true },
+        { to: '/admin/students', label: t('nav.students'), short: t('nav.students'), icon: Users },
+        { to: '/admin/students/pending', label: t('nav.pendingStudents'), short: t('common.pending'), icon: UserCheck },
+        { to: '/admin/content', label: t('nav.content'), short: t('admin.content'), icon: BookOpen },
+        { to: '/admin/exams', label: t('nav.adminExams'), short: t('nav.exams'), icon: ClipboardList },
+        { to: '/admin/products', label: t('nav.products'), short: t('admin.products'), icon: Package },
+        { to: '/admin/discounts', label: t('nav.discounts'), short: t('admin.discounts'), icon: BadgePercent },
+        { to: '/admin/payments', label: t('nav.payments'), short: t('admin.payments'), icon: CreditCard },
+        { to: '/admin/progress', label: t('nav.progress'), short: t('admin.progress'), icon: TrendingUp },
+        { to: '/admin/profile', label: t('nav.profile'), short: t('nav.myProfile'), icon: User },
+      ];
+
+  const panelTitle = kind === 'student' ? t('nav.studentArea') : t('nav.adminPanel');
+
   useEffect(() => setOpen(false), [location.pathname]);
 
   useEffect(() => {
@@ -242,7 +248,6 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
     navigate('/');
   }
 
-  // A long admin menu would be unreadable in the bottom bar on small phones.
   const bottomItems = items.length > 5 ? items.slice(0, 3) : items;
   const hasMore = items.length > bottomItems.length;
   const moreActive = hasMore && !bottomItems.some((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`));
@@ -254,7 +259,7 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
           <button
             className="shrink-0 rounded-lg p-2 text-navy hover:bg-slate-100 lg:hidden"
             onClick={() => setOpen((value) => !value)}
-            aria-label="القائمة"
+            aria-label={t('nav.menu')}
             aria-expanded={open}
             aria-controls="dashboard-nav"
           >
@@ -274,14 +279,14 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
           <Link
             to={user?.role === 'ADMIN' ? '/admin/profile' : '/app/profile'}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-navy text-sm font-extrabold text-white transition hover:bg-navy-light"
-            title="الملف الشخصي"
-            aria-label="الملف الشخصي"
+            title={t('nav.profile')}
+            aria-label={t('nav.profile')}
           >
             {user?.name.charAt(0)}
           </Link>
-          <Button variant="ghost" size="sm" onClick={handleLogout} title="تسجيل الخروج">
+          <Button variant="ghost" size="sm" onClick={handleLogout} title={t('common.logout')}>
             <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">خروج</span>
+            <span className="hidden sm:inline">{t('nav.logout')}</span>
           </Button>
         </div>
       </header>
@@ -289,7 +294,7 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
       {open && (
         <button
           type="button"
-          aria-label="إغلاق القائمة"
+          aria-label={t('nav.closeMenu')}
           onClick={() => setOpen(false)}
           className="fixed inset-0 z-40 bg-navy/50 backdrop-blur-sm lg:hidden"
         />
@@ -303,17 +308,17 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
           }`}
         >
           <div className="mb-3 flex items-center justify-between px-2 lg:hidden">
-            <span className="text-sm font-extrabold text-navy">القائمة الرئيسية</span>
-            <button type="button" onClick={() => setOpen(false)} aria-label="إغلاق القائمة" className="rounded-lg p-2 text-navy hover:bg-slate-100">
+            <span className="text-sm font-extrabold text-navy">{t('nav.mainMenu')}</span>
+            <button type="button" onClick={() => setOpen(false)} aria-label={t('nav.closeMenu')} className="rounded-lg p-2 text-navy hover:bg-slate-100">
               <X className="h-5 w-5" />
             </button>
           </div>
-          <p className="mb-4 hidden px-4 text-[11px] font-extrabold uppercase tracking-wider text-muted lg:block">القائمة الرئيسية</p>
+          <p className="mb-4 hidden px-4 text-[11px] font-extrabold uppercase tracking-wider text-muted lg:block">{t('nav.mainMenu')}</p>
           <NavItems items={items} onNavigate={() => setOpen(false)} />
           <div className="mt-8 rounded-2xl bg-navy p-4 text-white">
             <GraduationCap className="mb-2 h-6 w-6 text-gold" />
-            <p className="text-xs font-bold">تعلّم بلا حدود</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-300">أكمل درساً واحداً اليوم واقترب من هدفك.</p>
+            <p className="text-xs font-bold">{t('nav.learnNoLimits')}</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-300">{t('nav.dailyTip')}</p>
           </div>
         </aside>
 
@@ -341,7 +346,7 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
             className={`flex flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[11px] font-bold ${moreActive ? 'text-teal-dark' : 'text-muted'}`}
           >
             <Menu className="h-5 w-5" />
-            المزيد
+            {t('nav.more')}
           </button>
         )}
       </nav>
@@ -350,22 +355,23 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
 }
 
 export function StudentLayout() {
-  return <DashboardShell items={studentNav} panelTitle="مساحة الطالب" />;
+  return <DashboardShell kind="student" />;
 }
 
 export function AdminLayout() {
-  return <DashboardShell items={adminNav} panelTitle="لوحة الإدارة" />;
+  return <DashboardShell kind="admin" />;
 }
 
 export function PublicLayout() {
+  const { t } = useI18n();
   return (
     <div className="min-h-screen">
       <Outlet />
       <footer className="border-t border-line bg-surface py-8 text-center text-xs text-muted">
         <div className="mb-3 flex justify-center"><Logo /></div>
         <div className="mb-4 flex justify-center gap-2"><LanguageToggle /><ThemeToggle /></div>
-        <p>© 2026 صموئيل أكاديمي — منصة تعليمية تجريبية (MVP)</p>
-        <p className="mt-1">بيانات الدفع المعروضة تجريبية وغير حقيقية.</p>
+        <p>{t('landing.footerRights')}</p>
+        <p className="mt-1">{t('landing.footerDemo')}</p>
       </footer>
     </div>
   );
@@ -373,12 +379,4 @@ export function PublicLayout() {
 
 export function DemoBadge() {
   return <span className="rounded-md bg-gold/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">DEMO</span>;
-}
-
-export function AdminOnlyLink() {
-  return (
-    <Link to="/admin" className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-dark">
-      <Settings2 className="h-3.5 w-3.5" /> لوحة الإدارة
-    </Link>
-  );
 }
