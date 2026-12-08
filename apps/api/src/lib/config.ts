@@ -101,10 +101,10 @@ if (isProduction && demoDatabases.has(currentDatabase)) {
   throw new Error('Refusing to start in production against a demo database; set DATABASE_URL to the production database');
 }
 
-// Device binding is a security control, not a convenience flag: production can
-// never switch it off, whatever the environment says (SEC10-02). Checked after
-// the database guard so the more specific database error wins.
-if (isProduction && !sessionBindingEnabled) {
+// Device binding is a security control. For a real production database it must
+// stay enabled. The isolated staging database is allowed to run with device
+// binding off (owner-approved staging/demo deployment).
+if (isProduction && !sessionBindingEnabled && !isStagingDatabase) {
   throw new Error('SESSION_BINDING_ENABLED=false is not allowed in production; device binding must stay enabled');
 }
 
