@@ -150,14 +150,14 @@ export default function StudentDashboard() {
           <section>
             <h2 className="mb-4 text-lg font-extrabold text-navy">{t('student.purchasesTitle')}</h2>
             <Card className="divide-y divide-slate-100">
-              {data.purchases.length === 0 && <p className="p-5 text-sm text-muted">لا توجد مشتريات بعد.</p>}
+              {data.purchases.length === 0 && <p className="p-5 text-sm text-muted">{t('student.noPayments')}</p>}
               {data.purchases.slice(0, 4).map((purchase) => (
                 <div key={purchase.id} className="flex items-start justify-between gap-3 p-4">
                   <div>
                     <p className="text-sm font-bold text-navy">{purchase.productName}</p>
                     <p className="text-xs text-muted">{typeLabels[purchase.type] ?? purchase.type}</p>
                   </div>
-                  <Badge tone={purchase.permanent ? 'teal' : 'navy'}>{purchase.permanent ? {t('student.permanent')} : formatDate(purchase.expiresAt)}</Badge>
+                  <Badge tone={purchase.permanent ? 'teal' : 'navy'}>{purchase.permanent ? t('student.permanent') : formatDate(purchase.expiresAt)}</Badge>
                 </div>
               ))}
             </Card>
@@ -165,9 +165,9 @@ export default function StudentDashboard() {
 
           <Card className="bg-navy p-5 text-white">
             <CreditCard className="mb-2 h-6 w-6 text-gold" />
-            <p className="text-sm font-extrabold">تريد الوصول لكل شيء؟</p>
-            <p className="mt-1 text-xs text-slate-300">الاشتراك الشهري يفتح لك جميع الكورسات.</p>
-            <Link to="/app/purchases" className="mt-4 inline-block"><Button variant="gold" size="sm">عرض الباقات</Button></Link>
+            <p className="text-sm font-extrabold">{t('student.wantFullAccess')}</p>
+            <p className="mt-1 text-xs text-slate-300">{t('student.monthlyOpensAll')}</p>
+            <Link to="/app/purchases" className="mt-4 inline-block"><Button variant="gold" size="sm">{t('student.viewPackages')}</Button></Link>
           </Card>
 
           <p className="flex items-center gap-1.5 text-xs text-muted"><Clock3 className="h-3.5 w-3.5" /> التقدّم يُحدّث فور إكمال كل درس.</p>

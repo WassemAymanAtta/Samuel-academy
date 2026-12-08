@@ -420,4 +420,7 @@ export const en = {
   'student.pendingPayments': 'Pending payments',
   'student.noPendingPayments': 'No pending payments',
   'student.noPendingPaymentsDesc': 'Payment requests waiting for admin review will appear here.',
+  'student.wantFullAccess': 'Want access to everything?',
+  'student.monthlyOpensAll': 'A monthly subscription unlocks all courses.',
+  'student.viewPackages': 'View packages',
 } as const;

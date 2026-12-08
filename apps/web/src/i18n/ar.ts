@@ -420,4 +420,7 @@ export const ar = {
   'student.pendingPayments': 'مدفوعات معلّقة',
   'student.noPendingPayments': 'لا توجد مدفوعات معلّقة',
   'student.noPendingPaymentsDesc': 'ستظهر هنا طلبات الدفع التي تنتظر مراجعة الإدارة.',
+  'student.wantFullAccess': 'تريد الوصول لكل شيء؟',
+  'student.monthlyOpensAll': 'الاشتراك الشهري يفتح لك جميع الكورسات.',
+  'student.viewPackages': 'عرض الباقات',
 } as const;
