@@ -81,7 +81,7 @@ function cleanPayload(kind: Kind, form: FormState): FormState {
   return clean;
 }
 
-function validateForm(kind: Kind, form: FormState): string | null {
+function validateForm(kind: Kind, form: FormState, t: (key: any) => string): string | null {
   const mode = (form.pdfMode as PdfMode) ?? 'none';
   const mediaMode = (form.mediaMode as MediaMode) ?? 'none';
 
@@ -264,7 +264,7 @@ export default function Content() {
 
   function submit() {
     if (!editing) return;
-    const problem = validateForm(editing.kind, editing.form);
+    const problem = validateForm(editing.kind, editing.form, t);
     if (problem) { setError(problem); return; }
     save.mutate(editing);
   }
