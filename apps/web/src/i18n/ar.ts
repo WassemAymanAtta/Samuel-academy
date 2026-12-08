@@ -85,7 +85,7 @@ export const ar = {
   'nav.catalog': 'الكتالوج',
   'nav.exams': 'الامتحانات',
   'nav.purchases': 'المشتريات',
-  'nav.myPurchases': 'My purchases & payments',
+  'nav.myPurchases': 'مشترياتي ومدفوعاتي',
   'nav.results': 'الدرجات',
   'nav.profile': 'الملف الشخصي',
   'nav.myProfile': 'My profile',
