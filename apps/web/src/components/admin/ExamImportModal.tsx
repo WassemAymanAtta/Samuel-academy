@@ -3,6 +3,7 @@ import { FileUp, Plus, Trash2, Wand2 } from 'lucide-react';
 import { ApiError, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, api } from '../../lib/api';
 import { extractTextLocally, needsClientExtraction } from '../../lib/ocr';
 import { Alert, Button, Field, Modal, Select, TextArea, TextInput } from '../ui';
+import { useI18n } from '../../i18n';
 
 type QuestionType = 'MCQ' | 'TRUE_FALSE' | 'MULTIPLE_SELECT' | 'SHORT_ANSWER';
 
@@ -143,6 +144,13 @@ function rowWarnings(warnings: PreviewWarning[], sourceRow: number) {
 }
 
 export default function ExamImportModal({ open, examId, onClose, onImported, initialFile }: Props) {
+  const { t } = useI18n();
+  const typeLabels: Record<QuestionType, string> = {
+    MCQ: t('admin.exams.type.MCQ'),
+    TRUE_FALSE: t('admin.exams.type.TRUE_FALSE'),
+    MULTIPLE_SELECT: t('admin.exams.type.MULTIPLE_SELECT'),
+    SHORT_ANSWER: t('admin.exams.type.SHORT_ANSWER'),
+  };
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [warnings, setWarnings] = useState<PreviewWarning[]>([]);
@@ -254,22 +262,22 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
   async function handlePreview(selectedFile?: File | null) {
     const target = selectedFile ?? file;
     if (!target) {
-      setError('اختر ملف PDF أو Word أو صورة أولاً');
+      setError(t('admin.import.chooseFileFirst'));
       return;
     }
     setPreviewLoading(true);
     setError('');
     setIssues([]);
     setWarnings([]);
-    setPreviewStage('جارٍ فتح الملف…');
+    setPreviewStage(t('admin.import.openingFile'));
     try {
       let source = target;
       if (needsClientExtraction(target)) {
         const extracted = await extractTextLocally(target, ({ message }) => setPreviewStage(message));
         if (extracted.text.replace(/\s/g, '').length < 10) {
-          throw new Error('لم نتمكن من قراءة نص واضح من الملف. تأكد أن الصفحات واضحة أو أن الملف يحتوي على نص، ثم أعد المحاولة.');
+          throw new Error(t('admin.import.couldNotRead'));
         }
-        setPreviewStage('تنظيم الأسئلة…');
+        setPreviewStage(t('admin.import.organizing'));
         source = new File([extracted.text], 'questions.txt', { type: 'text/plain;charset=utf-8' });
       }
       const mimeType = source.name.toLowerCase().endsWith('.docx')
@@ -290,7 +298,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
       // Failures stay silent: the teacher still gets the parsed questions and can
       // press the button manually once AI is configured.
       if (nextRows.length > 0) {
-        setPreviewStage('يقترح الذكاء الاصطناعي الإجابات الناقصة…');
+        setPreviewStage(t('admin.import.suggesting'));
         await solveRows(nextRows, true);
       }
     } catch (err) {
@@ -299,7 +307,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
           ? err.message
           : err instanceof Error
             ? err.message
-            : 'تعذّر معاينة الملف',
+            : t('admin.import.previewError'),
       );
     } finally {
       setPreviewLoading(false);
@@ -309,7 +317,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
 
   async function handleSolve() {
     if (rows.length === 0) {
-      setError('لا توجد أسئلة لحلها');
+      setError(t('admin.import.noQuestionsToSolve'));
       return;
     }
     await solveRows(rows, false);
@@ -351,13 +359,13 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
       setIssues([]);
       if (result.solved > 0) {
         setSolveNote(
-          `اقترح الموقع إجابات لـ ${result.solved} سؤال. راجعها بنفسك قبل الاعتماد${result.unresolved.length > 0 ? `؛ ${result.unresolved.length} سؤال لم يتم حله` : ''}.`,
+          t('admin.import.solvedNote').replace('{solved}', String(result.solved)).replace('{extra}', result.unresolved.length > 0 ? t('admin.import.unresolvedExtra').replace('{n}', String(result.unresolved.length)) : ''),
         );
       } else if (!silent) {
-        setSolveNote('كل الأسئلة تحتوي على إجابات بالفعل؛ لا حاجة للحل الآلي.');
+        setSolveNote(t('admin.import.allAnswered'));
       }
     } catch (err) {
-      if (!silent) setError(err instanceof ApiError ? err.message : 'تعذّر حل الأسئلة آليًا');
+      if (!silent) setError(err instanceof ApiError ? err.message : t('admin.import.solveError'));
     } finally {
       setSolveLoading(false);
     }
@@ -365,7 +373,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
 
   async function handleSave() {
     if (rows.length === 0) {
-      setError('لا توجد أسئلة لحفظها');
+      setError(t('admin.import.noQuestionsToSave'));
       return;
     }
     setSaveLoading(true);
@@ -394,37 +402,37 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
             return {
               row: sourceRow,
               field: match[2] || 'question',
-              message: detail.message ?? 'بيانات غير صالحة',
+              message: detail.message ?? t('admin.import.invalidData'),
             };
           }
           return {
             row: 0,
             field: fieldText || 'question',
-            message: detail.message ?? 'بيانات غير صالحة',
+            message: detail.message ?? t('admin.import.invalidData'),
           };
         });
         if (nextIssues.length > 0) setIssues(nextIssues);
       }
-      setError(apiError?.message ?? 'تعذّر حفظ الأسئلة');
+      setError(apiError?.message ?? t('admin.import.saveError'));
     } finally {
       setSaveLoading(false);
     }
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="استيراد أسئلة من ملف" wide>
+    <Modal open={open} onClose={onClose} title={t('admin.import.title')} wide>
       <div className="space-y-5">
         {error && <Alert kind="error">{error}</Alert>}
 
         <div className="rounded-xl border border-teal-light bg-teal-light p-3">
           <p className="text-xs font-bold leading-relaxed text-teal-dark">
-            يقرأ الموقع ملفك (PDF أو Word أو صورة ممسوحة) وينظّم الأسئلة والإجابات بالذكاء الاصطناعي، ثم تراجع الأسئلة والإجابات بنفسك قبل الاعتماد — لن يُعتمد أي سؤال تلقائيًا.
+            {t('admin.import.intro')}
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 p-4">
           <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-            <Field label="ملف الأسئلة" hint="يدعم PDF و Word والصور وصفحات المسح الضوئي — يُقرأ النص تلقائيًا بالـ OCR ثم تراجعه قبل النشر.">
+            <Field label={t('admin.import.fileLabel')} hint={t('admin.import.fileHint')}>
               <input
                 type="file"
                 accept=".pdf,.docx,image/*"
@@ -434,7 +442,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
                   if (selected && !needsClientExtraction(selected) && selected.size > MAX_UPLOAD_BYTES) {
                     setFile(null);
                     event.target.value = '';
-                    setError(`حجم الملف (${(selected.size / 1024 / 1024).toFixed(1)} ميجابايت) أكبر من الحد المسموح (${MAX_UPLOAD_LABEL}). اضغط الملف أو قسّمه ثم أعد المحاولة.`);
+                    setError(t('admin.import.fileTooLarge').replace('{size}', (selected.size / 1024 / 1024).toFixed(1)).replace('{max}', MAX_UPLOAD_LABEL));
                     return;
                   }
                   setFile(selected);
@@ -443,13 +451,13 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
               />
             </Field>
             <Button type="button" onClick={() => void handlePreview()} loading={previewLoading} disabled={!file}>
-              <FileUp className="h-4 w-4" /> معاينة
+              <FileUp className="h-4 w-4" /> {t('admin.import.preview')}
             </Button>
           </div>
           {previewLoading && previewStage && (
             <p className="mt-2 text-xs font-bold text-teal-dark">{previewStage}</p>
           )}
-          {file && <p className="mt-2 text-xs text-muted">الملف المحدد: <span className="font-bold text-slate-700">{file.name}</span></p>}
+          {file && <p className="mt-2 text-xs text-muted">{t('admin.import.selectedFile')} <span className="font-bold text-slate-700">{file.name}</span></p>}
         </div>
 
         {(warnings.length > 0 || issues.length > 0) && (() => {
@@ -460,17 +468,17 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
             <div className="space-y-2">
               {issues.length > 0 && (
                 <Alert kind="error">
-                  <div>{`يوجد ${issues.length} مشكلة تمنع الحفظ حتى يتم إصلاحها.`}</div>
+                  <div>{t('admin.import.issues').replace('{n}', String(issues.length))}</div>
                   {globalIssues.map((issue, index) => (
                     <div key={index} className="mt-1 text-xs">
-                      {issue.row > 0 ? `سؤال ${issue.row}: ` : ''}{issue.message}
+                      {issue.row > 0 ? `${t('admin.import.questionN').replace('{n}', String(issue.row))}: ` : ''}{issue.message}
                     </div>
                   ))}
                 </Alert>
               )}
               {globalWarnings.length > 0 && (
                 <Alert kind="warning">
-                  {globalWarnings.map((warning, index) => <div key={index}>{warning.row > 0 ? `سؤال ${warning.row}: ` : ''}{warning.message}</div>)}
+                  {globalWarnings.map((warning, index) => <div key={index}>{warning.row > 0 ? `${t('admin.import.questionN').replace('{n}', String(warning.row))}: ` : ''}{warning.message}</div>)}
                 </Alert>
               )}
             </div>
@@ -479,7 +487,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
 
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-extrabold text-navy">مراجعة الأسئلة</p>
+            <p className="text-sm font-extrabold text-navy">{t('admin.import.reviewTitle')}</p>
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -489,21 +497,21 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
                 disabled={rows.length === 0 || previewLoading}
                 onClick={handleSolve}
               >
-                <Wand2 className="h-4 w-4" /> حل الأسئلة آليًا
+                <Wand2 className="h-4 w-4" /> {t('admin.import.autoSolve')}
               </Button>
-              <p className="text-xs text-muted">{rows.length} سؤال جاهز للمراجعة</p>
+              <p className="text-xs text-muted">{t('admin.import.readyCount').replace('{n}', String(rows.length))}</p>
             </div>
           </div>
 
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-bold leading-relaxed text-slate-500">
-            الحل الآلي يقترح الإجابات فقط عندما لا يكون السؤال محددًا بإجابة. راجع كل اقتراح قبل الحفظ — لا يُعتمد أي سؤال تلقائيًا.
+            {t('admin.import.autoSolveHint')}
           </p>
 
           {solveNote && <Alert kind="info">{solveNote}</Alert>}
 
           {rows.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-muted">
-              ارفع ملفًا ثم اضغط معاينة لعرض الأسئلة قبل الحفظ.
+              {t('admin.import.empty')}
             </div>
           ) : (
             rows.map((row, index) => {
@@ -514,7 +522,7 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
                   <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex rounded-full bg-navy/10 px-3 py-1 text-xs font-bold text-navy">سؤال {index + 1}</span>
+                        <span className="inline-flex rounded-full bg-navy/10 px-3 py-1 text-xs font-bold text-navy">{t('admin.import.questionN').replace('{n}', String(index + 1))}</span>
                         <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{typeLabels[row.type]}</span>
                       </div>
                       {currentWarnings.map((warning, warningIndex) => (
@@ -525,19 +533,19 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
                       ))}
                     </div>
                     <Button type="button" size="sm" variant="danger" onClick={() => removeRow(index)}>
-                      <Trash2 className="h-3.5 w-3.5" /> حذف
+                      <Trash2 className="h-3.5 w-3.5" /> {t('admin.import.delete')}
                     </Button>
                   </div>
 
                   <div className="grid gap-4 md:grid-cols-2">
-                    <Field label="نوع السؤال">
+                    <Field label={t('admin.import.questionType')}>
                       <Select value={row.type} onChange={(event) => updateRow(index, normalizeRow({ ...blankRow(event.target.value as QuestionType, index), prompt: row.prompt, explanation: row.explanation, points: row.points }, index, row.sourceRow))}>
                         {Object.entries(typeLabels).map(([value, label]) => (
                           <option key={value} value={value}>{label}</option>
                         ))}
                       </Select>
                     </Field>
-                    <Field label="النقاط">
+                    <Field label={t('admin.import.points')}>
                       <TextInput
                         type="number"
                         min={1}
@@ -549,23 +557,23 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
                   </div>
 
                   <div className="mt-4">
-                    <Field label="نص السؤال">
+                    <Field label={t('admin.import.prompt')}>
                       <TextArea rows={2} value={row.prompt} onChange={(event) => updateRow(index, { prompt: event.target.value })} />
                     </Field>
                   </div>
 
                   <div className="mt-4">
                     {row.type === 'SHORT_ANSWER' ? (
-                      <Field label="الإجابة النموذجية" hint="يمكن كتابة أكثر من إجابة مفصولة بـ |">
+                      <Field label={t('admin.import.expectedAnswer')} hint={t('admin.import.expectedAnswerHint')}>
                         <TextInput value={row.expectedAnswer ?? ''} onChange={(event) => updateRow(index, { expectedAnswer: event.target.value })} />
                       </Field>
                     ) : (
                       <div className="min-w-0">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                          <label className="mb-0">الخيارات</label>
+                          <label className="mb-0">{t('admin.import.options')}</label>
                           {row.type !== 'TRUE_FALSE' && (
                             <Button type="button" size="sm" variant="ghost" onClick={() => addOption(index)}>
-                              <Plus className="h-3.5 w-3.5" /> خيار
+                              <Plus className="h-3.5 w-3.5" /> {t('admin.import.addOption')}
                             </Button>
                           )}
                         </div>
@@ -589,16 +597,16 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
                                   }
                                   updateOption(index, optionIndex, { isCorrect: event.target.checked });
                                 }}
-                                aria-label={`إجابة صحيحة ${optionIndex + 1}`}
+                                aria-label={t('admin.import.correctOption').replace('{n}', String(optionIndex + 1))}
                               />
                               <TextInput
                                 value={option.text}
                                 disabled={row.type === 'TRUE_FALSE'}
-                                placeholder={`الخيار ${optionIndex + 1}`}
+                                placeholder={t('admin.import.optionN').replace('{n}', String(optionIndex + 1))}
                                 onChange={(event) => updateOption(index, optionIndex, { text: event.target.value })}
                               />
                               {row.type !== 'TRUE_FALSE' ? (
-                                <button type="button" onClick={() => removeOption(index, optionIndex)} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50" aria-label={`حذف الخيار ${optionIndex + 1}`}>
+                                <button type="button" onClick={() => removeOption(index, optionIndex)} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50" aria-label={t('admin.import.deleteOption').replace('{n}', String(optionIndex + 1))}>
                                   <Trash2 className="h-4 w-4" />
                                 </button>
                               ) : <div className="hidden sm:block" />}
@@ -607,15 +615,15 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
                         </div>
                         <p className="mt-1 text-xs text-muted">
                           {row.type === 'TRUE_FALSE'
-                            ? 'أسئلة صح/خطأ تستخدم الخيارين الثابتين: صح / خطأ.'
-                            : 'فعّل مربع الاختيار بجانب الإجابة أو الإجابات الصحيحة.'}
+                            ? t('admin.import.tfNote')
+                            : t('admin.import.optionsNote')}
                         </p>
                       </div>
                     )}
                   </div>
 
                   <div className="mt-4">
-                    <Field label="شرح الإجابة (اختياري)">
+                    <Field label={t('admin.import.explanation')}>
                       <TextArea rows={2} value={row.explanation ?? ''} onChange={(event) => updateRow(index, { explanation: event.target.value })} />
                     </Field>
                   </div>
@@ -626,9 +634,9 @@ export default function ExamImportModal({ open, examId, onClose, onImported, ini
         </div>
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-          <Button type="button" variant="ghost" onClick={onClose}>إلغاء</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="button" onClick={handleSave} loading={saveLoading} disabled={hasBlockingIssues || previewLoading}>
-            حفظ {rows.length} سؤال
+            {t('admin.import.save').replace('{n}', String(rows.length))}
           </Button>
         </div>
       </div>

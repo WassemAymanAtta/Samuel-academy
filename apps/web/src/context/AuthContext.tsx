@@ -121,5 +121,8 @@ export function useAuth() {
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
+  if (typeof window !== 'undefined' && window.localStorage.getItem('sa_lang') === 'en') {
+    return 'An unexpected error occurred';
+  }
   return 'حدث خطأ غير متوقع';
 }

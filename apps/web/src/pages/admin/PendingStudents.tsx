@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, UserCheck, XCircle } from 'lucide-react';
 import { ApiError, api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner, formatDate } from '../../components/ui';
+import { useI18n } from '../../i18n';
 
 type Status = 'PENDING' | 'ACTIVE' | 'REJECTED';
 
@@ -15,16 +16,17 @@ interface StudentRow {
   status: Status;
 }
 
-function statusBadge(status: Status) {
-  if (status === 'ACTIVE') return <Badge tone="teal">Active · نشط</Badge>;
-  if (status === 'REJECTED') return <Badge tone="rose">Rejected · مرفوض</Badge>;
-  return <Badge tone="gold">Pending · قيد المراجعة</Badge>;
-}
-
 export default function PendingStudents() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Extract<Status, 'PENDING' | 'REJECTED'>>('PENDING');
   const [error, setError] = useState('');
+
+  const statusBadge = (status: Status) => {
+    if (status === 'ACTIVE') return <Badge tone="teal">{t('admin.statusActive')}</Badge>;
+    if (status === 'REJECTED') return <Badge tone="rose">{t('admin.statusRejected')}</Badge>;
+    return <Badge tone="gold">{t('admin.statusPending')}</Badge>;
+  };
 
   const list = useQuery({
     queryKey: [...queryKeys.adminStudents, 'review', tab],
@@ -38,7 +40,7 @@ export default function PendingStudents() {
       setError('');
       queryClient.invalidateQueries({ queryKey: queryKeys.adminStudents });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر تحديث حالة الطالب'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('admin.updateStatusError')),
   });
 
   const students = list.data?.students ?? [];
@@ -46,8 +48,8 @@ export default function PendingStudents() {
   return (
     <div className="animate-fade-up">
       <PageHeader
-        title="طلبات التسجيل"
-        subtitle="راجع حسابات الطلاب الجديدة واعتمدها أو ارفضها قبل السماح لهم بالدخول"
+        title={t('admin.pendingPageTitle')}
+        subtitle={t('admin.pendingPageSubtitle')}
       />
 
       {error && <div className="mb-5"><Alert kind="error">{error}</Alert></div>}
@@ -57,14 +59,14 @@ export default function PendingStudents() {
           onClick={() => setTab('PENDING')}
           className={`rounded-xl px-4 py-2.5 text-sm font-bold transition ${tab === 'PENDING' ? 'bg-gold text-navy' : 'bg-white text-slate-500 hover:text-navy'}`}
         >
-          قيد المراجعة
+          {t('admin.pendingTab')}
           {tab === 'PENDING' && list.data && <span className="mr-2 rounded-md bg-white/40 px-1.5 text-[10px]">{students.length}</span>}
         </button>
         <button
           onClick={() => setTab('REJECTED')}
           className={`rounded-xl px-4 py-2.5 text-sm font-bold transition ${tab === 'REJECTED' ? 'bg-rose-600 text-white' : 'bg-white text-slate-500 hover:text-navy'}`}
         >
-          المرفوضون
+          {t('admin.rejectedTab')}
           {tab === 'REJECTED' && list.data && <span className="mr-2 rounded-md bg-white/20 px-1.5 text-[10px]">{students.length}</span>}
         </button>
       </div>
@@ -73,8 +75,8 @@ export default function PendingStudents() {
         <Spinner />
       ) : students.length === 0 ? (
         <EmptyState
-          title={tab === 'PENDING' ? 'لا توجد طلبات معلّقة' : 'لا يوجد طلاب مرفوضون'}
-          description={tab === 'PENDING' ? 'ستظهر طلبات التسجيل الجديدة هنا.' : 'سيظهر الطلاب المرفوضون هنا للمراجعة.'}
+          title={tab === 'PENDING' ? t('admin.noPendingTitle') : t('admin.noRejectedTitle')}
+          description={tab === 'PENDING' ? t('admin.noPendingDesc') : t('admin.noRejectedDesc')}
           icon={<UserCheck />}
         />
       ) : (
@@ -83,11 +85,11 @@ export default function PendingStudents() {
             <table className="w-full min-w-[760px] text-right text-sm">
               <thead className="bg-slate-50 text-xs font-extrabold text-muted">
                 <tr>
-                  <th className="p-4">الطالب</th>
-                  <th className="p-4">البريد الإلكتروني</th>
-                  <th className="p-4">تاريخ التسجيل</th>
-                  <th className="p-4">حالة الحساب</th>
-                  <th className="p-4">إجراءات</th>
+                  <th className="p-4">{t('admin.studentCol')}</th>
+                  <th className="p-4">{t('admin.emailCol')}</th>
+                  <th className="p-4">{t('admin.registeredAt')}</th>
+                  <th className="p-4">{t('admin.accountStatus')}</th>
+                  <th className="p-4">{t('admin.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -108,7 +110,7 @@ export default function PendingStudents() {
                           loading={review.isPending && review.variables?.id === student.id && review.variables?.status === 'ACTIVE'}
                           onClick={() => review.mutate({ id: student.id, status: 'ACTIVE' })}
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Approve · قبول
+                          <CheckCircle2 className="h-3.5 w-3.5" /> {t('admin.approveAction')}
                         </Button>
                         <Button
                           size="sm"
@@ -116,7 +118,7 @@ export default function PendingStudents() {
                           loading={review.isPending && review.variables?.id === student.id && review.variables?.status === 'REJECTED'}
                           onClick={() => review.mutate({ id: student.id, status: 'REJECTED' })}
                         >
-                          <XCircle className="h-3.5 w-3.5" /> Reject · رفض
+                          <XCircle className="h-3.5 w-3.5" /> {t('admin.rejectAction')}
                         </Button>
                       </div>
                     </td>

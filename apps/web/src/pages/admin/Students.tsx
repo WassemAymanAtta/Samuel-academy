@@ -1,8 +1,9 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Trash2, Unlink, Users } from 'lucide-react';
 import { api, queryKeys } from '../../lib/api';
 import { Badge, Card, EmptyState, Modal, PageHeader, Spinner, TextInput, formatDate, formatMoney } from '../../components/ui';
+import { useI18n } from '../../i18n';
 
 interface StudentRow {
   id: string; name: string; email: string; phone: string | null; createdAt: string;
@@ -26,6 +27,7 @@ interface StudentDetail {
 }
 
 export default function Students() {
+  const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -39,11 +41,11 @@ export default function Students() {
   const unbind = useMutation({
     mutationFn: (studentId: string) => api.post(`/api/admin/students/${studentId}/unbind-device`),
     onSuccess: (_data, studentId) => {
-      setNotice('تم فك ربط الجهاز. يمكن للطالب الآن تسجيل الدخول من أي جهاز.');
+      setNotice(t('admin.students.unbindSuccess'));
       queryClient.invalidateQueries({ queryKey: ['admin-student', studentId] });
       queryClient.invalidateQueries({ queryKey: queryKeys.adminStudents });
     },
-    onError: (error) => setNotice(error instanceof Error ? error.message : 'تعذّر فك ربط الجهاز'),
+    onError: (error) => setNotice(error instanceof Error ? error.message : t('admin.students.unbindError')),
   });
 
   const remove = useMutation({
@@ -53,7 +55,7 @@ export default function Students() {
       setNotice(null);
       queryClient.invalidateQueries({ queryKey: queryKeys.adminStudents });
     },
-    onError: (error) => setNotice(error instanceof Error ? error.message : 'تعذّر حذف الطالب'),
+    onError: (error) => setNotice(error instanceof Error ? error.message : t('admin.students.deleteError')),
   });
 
   const students = (list.data?.students ?? []).filter((s) =>
@@ -62,18 +64,18 @@ export default function Students() {
 
   return (
     <div className="animate-fade-up">
-      <PageHeader title="الطلاب" subtitle="استعرض حسابات الطلاب وصلاحياتهم ونتائجهم" />
+      <PageHeader title={t('admin.studentsTitle')} subtitle={t('admin.studentsSubtitle')} />
       <div className="relative mb-6 max-w-sm">
         <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <TextInput placeholder="ابحث بالاسم أو البريد..." value={search} onChange={(e) => setSearch(e.target.value)} className="pr-10" />
+        <TextInput placeholder={t('admin.students.search')} value={search} onChange={(e) => setSearch(e.target.value)} className="pr-10" />
       </div>
 
-      {list.isLoading ? <Spinner /> : students.length === 0 ? <EmptyState title="لا يوجد طلاب" description="سيظهر الطلاب المسجلون هنا." icon={<Users />} /> : (
+      {list.isLoading ? <Spinner /> : students.length === 0 ? <EmptyState title={t('admin.students.emptyTitle')} description={t('admin.students.emptyDesc')} icon={<Users />} /> : (
         <Card className="min-w-0 overflow-hidden">
           <div className="max-w-full overflow-x-auto">
             <table className="w-full min-w-[760px] text-right text-sm">
               <thead className="bg-slate-50 text-xs font-extrabold text-muted">
-                <tr><th className="p-4">الطالب</th><th className="p-4">التسجيل</th><th className="p-4">صلاحيات</th><th className="p-4">مدفوعات</th><th className="p-4">اختبارات</th><th className="p-4">دروس مكتملة</th><th className="p-4"></th></tr>
+                <tr><th className="p-4">{t('admin.students.colStudent')}</th><th className="p-4">{t('admin.students.colRegistered')}</th><th className="p-4">{t('admin.students.colAccess')}</th><th className="p-4">{t('admin.students.colPayments')}</th><th className="p-4">{t('admin.students.colExams')}</th><th className="p-4">{t('admin.students.colLessons')}</th><th className="p-4"></th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {students.map((student) => (
@@ -86,16 +88,14 @@ export default function Students() {
                     <td className="p-4"><Badge tone="navy">{student._count.lessonProgress}</Badge></td>
                     <td className="p-4">
                       <div className="flex items-center justify-end gap-1">
-                        <button onClick={() => { setSelectedId(student.id); setNotice(null); }} className="rounded-lg px-2 py-1 text-xs font-extrabold text-teal-dark hover:bg-teal-light/60">التفاصيل</button>
+                        <button onClick={() => { setSelectedId(student.id); setNotice(null); }} className="rounded-lg px-2 py-1 text-xs font-extrabold text-teal-dark hover:bg-teal-light/60">{t('admin.students.details')}</button>
                         <button
                           type="button"
-                          title="حذف الطالب"
-                          aria-label={`حذف ${student.name}`}
+                          title={t('admin.students.deleteTitle')}
+                          aria-label={`${t('admin.students.deleteTitle')} ${student.name}`}
                           disabled={remove.isPending && remove.variables === student.id}
                           onClick={() => {
-                            const ok = window.confirm(
-                              `حذف حساب «${student.name}» نهائيًا؟\nسيتم حذف المدفوعات والصلاحيات والمحاولات والتقدم، ولن يمكن استرجاع الحساب.`,
-                            );
+                            const ok = window.confirm(t('admin.students.deleteConfirm').replace('{name}', student.name));
                             if (ok) remove.mutate(student.id);
                           }}
                           className="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50 disabled:opacity-40"
@@ -112,7 +112,7 @@ export default function Students() {
         </Card>
       )}
 
-      <Modal open={!!selectedId} onClose={() => { setSelectedId(null); setNotice(null); }} title="ملف الطالب" wide>
+      <Modal open={!!selectedId} onClose={() => { setSelectedId(null); setNotice(null); }} title={t('admin.students.profileTitle')} wide>
         {detail.isLoading && <Spinner />}
         {detail.data && (
           <div className="space-y-6">
@@ -123,11 +123,11 @@ export default function Students() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
               <div>
-                <h3 className="text-sm font-extrabold text-navy">ربط الجهاز</h3>
+                <h3 className="text-sm font-extrabold text-navy">{t('admin.students.deviceTitle')}</h3>
                 <p className="mt-1 text-xs text-muted">
                   {detail.data.student.deviceBound
-                    ? 'الحساب مرتبط بجهاز واحد. إذا فقد الطالب جهازه أو حذف الكوكيز فلن يستطيع الدخول حتى تفك الربط.'
-                    : 'الحساب غير مرتبط بجهاز حالياً؛ أول تسجيل دخول سيثبّته على جهاز الطالب.'}
+                    ? t('admin.students.deviceBound')
+                    : t('admin.students.deviceUnbound')}
                 </p>
               </div>
               {detail.data.student.deviceBound && (
@@ -136,7 +136,7 @@ export default function Students() {
                   disabled={unbind.isPending || !selectedId}
                   onClick={() => {
                     if (!selectedId) return;
-                    if (confirm('فك ربط الجهاز سيسجّل خروج الطالب من جهازه الحالي. هل تريد المتابعة؟')) {
+                    if (confirm(t('admin.students.unbindConfirm'))) {
                       setNotice(null);
                       unbind.mutate(selectedId);
                     }
@@ -144,7 +144,7 @@ export default function Students() {
                   className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-extrabold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
                 >
                   <Unlink className="h-4 w-4" />
-                  {unbind.isPending ? 'جارٍ فك الربط...' : 'فك ربط الجهاز'}
+                  {unbind.isPending ? t('admin.students.unbinding') : t('admin.students.unbindAction')}
                 </button>
               )}
             </div>
@@ -152,18 +152,16 @@ export default function Students() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-100 bg-rose-50/50 p-4">
               <div>
-                <h3 className="text-sm font-extrabold text-rose-700">حذف الحساب نهائيًا</h3>
-                <p className="mt-1 text-xs text-muted">
-                  يُحذف الحساب مع صلاحياته ومدفوعاته ومحاولات الاختبارات وتقدمه. لا يمكن التراجع عن هذه الخطوة.
-                </p>
+                <h3 className="text-sm font-extrabold text-rose-700">{t('admin.students.deleteAccountTitle')}</h3>
+                <p className="mt-1 text-xs text-muted">{t('admin.students.deleteAccountDesc')}</p>
               </div>
               <button
                 type="button"
                 disabled={remove.isPending || !selectedId}
                 onClick={() => {
                   if (!selectedId) return;
-                  const name = detail.data?.student.name ?? 'هذا الطالب';
-                  if (confirm(`حذف حساب ${name} نهائيًا؟ سيتم حذف كل بياناته ولا يمكن استرجاعها.`)) {
+                  const name = detail.data?.student.name ?? t('admin.students.fallbackName');
+                  if (confirm(t('admin.students.deleteConfirmShort').replace('{name}', name))) {
                     setNotice(null);
                     remove.mutate(selectedId);
                   }
@@ -171,23 +169,23 @@ export default function Students() {
                 className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-extrabold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
               >
                 <Trash2 className="h-4 w-4" />
-                {remove.isPending ? 'جارٍ الحذف...' : 'حذف الطالب'}
+                {remove.isPending ? t('admin.students.deleting') : t('admin.students.deleteAction')}
               </button>
             </div>
             <div>
-              <h3 className="mb-2 text-sm font-extrabold text-navy">الصلاحيات</h3>
+              <h3 className="mb-2 text-sm font-extrabold text-navy">{t('admin.students.accessTitle')}</h3>
               <div className="space-y-2">
-                {detail.data.student.accessGrants.length === 0 && <p className="text-xs text-muted">لا توجد صلاحيات.</p>}
+                {detail.data.student.accessGrants.length === 0 && <p className="text-xs text-muted">{t('admin.students.noAccess')}</p>}
                 {detail.data.student.accessGrants.map((grant) => (
                   <div key={grant.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-3 text-xs">
                     <span className="font-bold text-navy">{grant.product.name}</span>
-                    <Badge tone={grant.expiresAt ? 'navy' : 'teal'}>{grant.expiresAt ? formatDate(grant.expiresAt) : 'دائم'}</Badge>
+                    <Badge tone={grant.expiresAt ? 'navy' : 'teal'}>{grant.expiresAt ? formatDate(grant.expiresAt) : t('admin.students.permanent')}</Badge>
                   </div>
                 ))}
               </div>
             </div>
             <div>
-              <h3 className="mb-2 text-sm font-extrabold text-navy">المدفوعات</h3>
+              <h3 className="mb-2 text-sm font-extrabold text-navy">{t('admin.students.paymentsTitle')}</h3>
               <div className="space-y-2">
                 {detail.data.student.paymentRequests.map((payment) => (
                   <div key={payment.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-3 text-xs">
@@ -199,13 +197,13 @@ export default function Students() {
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <h3 className="mb-2 text-sm font-extrabold text-navy">الاختبارات</h3>
+                <h3 className="mb-2 text-sm font-extrabold text-navy">{t('admin.students.examsTitle')}</h3>
                 {detail.data.student.examAttempts.map((attempt) => (
                   <p key={attempt.id} className="rounded-lg bg-canvas p-2 text-xs">{attempt.exam.title}: {attempt.score}/{attempt.maxScore}</p>
                 ))}
               </div>
               <div>
-                <h3 className="mb-2 text-sm font-extrabold text-navy">الدروس المكتملة</h3>
+                <h3 className="mb-2 text-sm font-extrabold text-navy">{t('admin.students.completedLessonsTitle')}</h3>
                 {detail.data.student.lessonProgress.slice(0, 8).map((progress) => (
                   <p key={progress.id} className="rounded-lg bg-canvas p-2 text-xs">{progress.lesson.unit.course.title} — {progress.lesson.title}</p>
                 ))}

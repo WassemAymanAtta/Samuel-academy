@@ -1,8 +1,9 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgePercent, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ApiError, api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Spinner, TextArea, TextInput, formatDate } from '../../components/ui';
+import { useI18n } from '../../i18n';
 
 interface Discount {
   id: string;
@@ -43,6 +44,7 @@ function toDateInput(value: string | null) {
 }
 
 export default function Discounts() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<{ form: DiscountForm; id?: string } | null>(null);
   const [error, setError] = useState('');
@@ -70,18 +72,18 @@ export default function Discounts() {
       queryClient.invalidateQueries({ queryKey: queryKeys.adminDiscounts });
       setEditing(null);
       setError('');
-      setNotice('تم حفظ كود الخصم.');
+      setNotice(t('admin.discounts.saveSuccess'));
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر حفظ كود الخصم'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('admin.discounts.saveError')),
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => api.delete(`/api/admin/discounts/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.adminDiscounts });
-      setNotice('تم حذف كود الخصم.');
+      setNotice(t('admin.discounts.deleteSuccess'));
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر حذف الكود'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('admin.discounts.deleteError')),
   });
 
   function open(discount?: Discount) {
@@ -108,9 +110,9 @@ export default function Discounts() {
   return (
     <div className="animate-fade-up">
       <PageHeader
-        title="الخصومات والأكواد"
-        subtitle="أنشئ كود خصم بنسبة مئوية، وحدّد مدة صلاحيته وعدد مرات استخدامه"
-        action={<Button onClick={() => open()}><Plus className="h-4 w-4" /> كود خصم جديد</Button>}
+        title={t('admin.discountsTitle')}
+        subtitle={t('admin.discountsSubtitle')}
+        action={<Button onClick={() => open()}><Plus className="h-4 w-4" /> {t('admin.discounts.addNew')}</Button>}
       />
 
       {notice && <div className="mb-5"><Alert kind="success">{notice}</Alert></div>}
@@ -118,18 +120,18 @@ export default function Discounts() {
 
       <Card className="min-w-0 overflow-hidden">
         {(list.data?.discounts ?? []).length === 0 && (
-          <EmptyState icon={<BadgePercent />} title="لا توجد أكواد خصم" description="أنشئ كودًا مثل BAC2026 بخصم 20% وشاركه مع الطلاب." />
+          <EmptyState icon={<BadgePercent />} title={t('admin.discounts.emptyTitle')} description={t('admin.discounts.emptyDesc')} />
         )}
         <div className="max-w-full overflow-x-auto">
           <table className="w-full min-w-[820px] text-right text-sm">
             <thead className="bg-slate-50 text-xs font-extrabold text-muted">
               <tr>
-                <th className="p-4">الكود</th>
-                <th className="p-4">الخصم</th>
-                <th className="p-4">الاستخدام</th>
-                <th className="p-4">الصلاحية</th>
-                <th className="p-4">الحالة</th>
-                <th className="p-4">إجراءات</th>
+                <th className="p-4">{t('admin.discounts.colCode')}</th>
+                <th className="p-4">{t('admin.discounts.colDiscount')}</th>
+                <th className="p-4">{t('admin.discounts.colUsage')}</th>
+                <th className="p-4">{t('admin.discounts.colValidity')}</th>
+                <th className="p-4">{t('admin.discounts.colStatus')}</th>
+                <th className="p-4">{t('admin.discounts.colActions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -142,27 +144,27 @@ export default function Discounts() {
                   <td className="p-4"><Badge tone="gold">{discount.percent}%</Badge></td>
                   <td className="p-4 text-xs text-muted">
                     {discount.usedCount}
-                    {discount.maxUses ? ` / ${discount.maxUses}` : ' مرة'}
+                    {discount.maxUses ? ` / ${discount.maxUses}` : ` ${t('admin.discounts.times')}`}
                   </td>
                   <td className="p-4 text-xs text-muted">
-                    {discount.startsAt ? `من ${formatDate(discount.startsAt)}` : 'يبدأ فورًا'}
-                    {discount.expiresAt ? ` حتى ${formatDate(discount.expiresAt)}` : ' · بلا انتهاء'}
+                    {discount.startsAt ? t('admin.discounts.from').replace('{date}', formatDate(discount.startsAt)) : t('admin.discounts.startsNow')}
+                    {discount.expiresAt ? ` ${t('admin.discounts.until').replace('{date}', formatDate(discount.expiresAt))}` : ` · ${t('admin.discounts.noExpiry')}`}
                   </td>
                   <td className="p-4">
-                    <Badge tone={discount.isActive ? 'teal' : 'slate'}>{discount.isActive ? 'مفعّل' : 'موقوف'}</Badge>
+                    <Badge tone={discount.isActive ? 'teal' : 'slate'}>{discount.isActive ? t('admin.discounts.enabled') : t('admin.discounts.disabled')}</Badge>
                   </td>
                   <td className="p-4">
                     <div className="flex items-center gap-3">
                       <button onClick={() => open(discount)} className="text-xs font-extrabold text-teal-dark hover:underline">
-                        <Pencil className="ml-1 inline h-3.5 w-3.5" /> تعديل
+                        <Pencil className="ml-1 inline h-3.5 w-3.5" /> {t('admin.discounts.edit')}
                       </button>
                       <button
                         onClick={() => {
-                          if (confirm(`حذف كود ${discount.code}؟ الطلبات القديمة تبقى كما هي.`)) remove.mutate(discount.id);
+                          if (confirm(t('admin.discounts.deleteConfirm').replace('{code}', discount.code))) remove.mutate(discount.id);
                         }}
                         className="text-xs font-extrabold text-rose-600 hover:underline"
                       >
-                        <Trash2 className="ml-1 inline h-3.5 w-3.5" /> حذف
+                        <Trash2 className="ml-1 inline h-3.5 w-3.5" /> {t('admin.discounts.delete')}
                       </button>
                     </div>
                   </td>
@@ -173,7 +175,7 @@ export default function Discounts() {
         </div>
       </Card>
 
-      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? 'تعديل كود الخصم' : 'كود خصم جديد'}>
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? t('admin.discounts.modalEdit') : t('admin.discounts.modalNew')}>
         {editing && (
           <form
             onSubmit={(event) => {
@@ -183,7 +185,7 @@ export default function Discounts() {
             className="space-y-4"
           >
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="الكود" hint="حروف إنجليزية وأرقام فقط، مثل: BAC2026">
+              <Field label={t('admin.discounts.code')} hint={t('admin.discounts.codeHint')}>
                 <TextInput
                   required
                   dir="ltr"
@@ -194,7 +196,7 @@ export default function Discounts() {
                   placeholder="BAC2026"
                 />
               </Field>
-              <Field label="نسبة الخصم %">
+              <Field label={t('admin.discounts.percent')}>
                 <TextInput
                   required
                   type="number"
@@ -206,36 +208,36 @@ export default function Discounts() {
               </Field>
             </div>
 
-            <Field label="وصف (اختياري)">
+            <Field label={t('admin.discounts.description')}>
               <TextArea
                 rows={2}
                 maxLength={200}
                 value={editing.form.description}
                 onChange={(event) => setEditing({ ...editing, form: { ...editing.form, description: event.target.value } })}
-                placeholder="خصم طلاب البكالوريا"
+                placeholder={t('admin.discounts.descriptionPlaceholder')}
               />
             </Field>
 
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="يبدأ في (اختياري)">
+              <Field label={t('admin.discounts.startsAt')}>
                 <TextInput
                   type="date"
                   value={editing.form.startsAt}
                   onChange={(event) => setEditing({ ...editing, form: { ...editing.form, startsAt: event.target.value } })}
                 />
               </Field>
-              <Field label="ينتهي في (اختياري)">
+              <Field label={t('admin.discounts.expiresAt')}>
                 <TextInput
                   type="date"
                   value={editing.form.expiresAt}
                   onChange={(event) => setEditing({ ...editing, form: { ...editing.form, expiresAt: event.target.value } })}
                 />
               </Field>
-              <Field label="أقصى عدد استخدامات">
+              <Field label={t('admin.discounts.maxUses')}>
                 <TextInput
                   type="number"
                   min={1}
-                  placeholder="بلا حد"
+                  placeholder={t('admin.discounts.maxUsesPlaceholder')}
                   value={editing.form.maxUses}
                   onChange={(event) => setEditing({ ...editing, form: { ...editing.form, maxUses: event.target.value } })}
                 />
@@ -248,13 +250,13 @@ export default function Discounts() {
                 checked={editing.form.isActive}
                 onChange={(event) => setEditing({ ...editing, form: { ...editing.form, isActive: event.target.checked } })}
               />
-              مفعّل الآن
+              {t('admin.discounts.activeNow')}
             </label>
 
             {error && <Alert kind="error">{error}</Alert>}
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setEditing(null)}>إلغاء</Button>
-              <Button type="submit" loading={save.isPending}>حفظ الكود</Button>
+              <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{t('common.cancel')}</Button>
+              <Button type="submit" loading={save.isPending}>{t('admin.discounts.save')}</Button>
             </div>
           </form>
         )}
