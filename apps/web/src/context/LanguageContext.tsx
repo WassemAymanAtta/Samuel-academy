@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-type Lang = 'ar' | 'en';
+export type Lang = 'ar' | 'en';
 
 const STORAGE_KEY = 'sa_lang';
 
