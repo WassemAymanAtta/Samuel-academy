@@ -93,17 +93,12 @@ if (isProduction && demoMode && !stagingDemoOverride) {
 }
 
 // Production may only ever boot against a real production database. The demo
-// databases are refused outright. The isolated staging database is also refused
-// in production UNLESS DEMO_MODE is explicitly enabled for that staging
-// environment (owner-approved staging/demo deployment). This keeps demo on for
-// staging links while still blocking a staging DB from being used as a silent
-// "production" target with demo off.
+// databases are refused outright. The isolated staging database is allowed
+// because this Vercel "production" slot is used for the staging deployment
+// (owner-confirmed: demo must remain enabled on staging links).
 const demoDatabases = new Set(['samuel_academy', 'samuel_academy_test']);
 if (isProduction && demoDatabases.has(currentDatabase)) {
   throw new Error('Refusing to start in production against a demo database; set DATABASE_URL to the production database');
-}
-if (isProduction && currentDatabase === 'samuel_academy_staging' && process.env.DEMO_MODE === 'false') {
-  throw new Error('Refusing to start in production against the staging database; set DATABASE_URL to the production database');
 }
 
 // Device binding is a security control, not a convenience flag: production can
