@@ -45,8 +45,10 @@ export default function Login() {
     setBusy(true);
     setError('');
     try {
-      const user = await loginWithGoogle(idToken);
-      navigate(from ?? (user.role === 'ADMIN' ? '/admin' : '/app'), { replace: true });
+      const result = await loginWithGoogle(idToken) as any;
+      if (result?.pending) { navigate('/login?pending=1', { replace: true }); return; }
+      const role = result?.role ?? result?.user?.role;
+      navigate(from ?? (role === 'ADMIN' ? '/admin' : '/app'), { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -58,7 +60,7 @@ export default function Login() {
     <div className="min-h-screen bg-navy px-4 py-8 sm:px-6 sm:py-10">
       <div className="mx-auto grid w-full max-w-5xl items-center gap-8 lg:grid-cols-2 lg:gap-10">
         <div className="hidden text-white lg:block">
-          <Logo className="mb-10" />
+          <div className="mb-10"><Logo /></div>
           <p className="text-sm font-bold uppercase tracking-widest text-gold">Samuel Academy</p>
           <h1 className="mt-3 text-5xl font-extrabold leading-tight">{t('auth.welcomeBack')}</h1>
           <p className="mt-4 max-w-md text-base leading-relaxed text-slate-300">{t('auth.loginSubtitle')}</p>
@@ -92,7 +94,7 @@ export default function Login() {
           <h2 className="text-2xl font-extrabold text-navy">{t('auth.loginTitle')}</h2>
           <p className="mt-1 text-sm text-muted">{t('auth.loginSubtitle')}</p>
 
-          {error && <Alert tone="error" className="mt-4">{error}</Alert>}
+          {error && <div className="mt-4"><Alert kind="error">{error}</Alert></div>}
 
           <form onSubmit={onSubmit} className="mt-6 space-y-4">
             <Field label={t('common.email')}>

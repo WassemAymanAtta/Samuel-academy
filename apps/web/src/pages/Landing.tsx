@@ -56,8 +56,8 @@ export default function Landing() {
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg">{t('landing.heroSubtitle')}</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link to="/register"><Button size="lg">{t('landing.startNow')} <ArrowLeft className="h-5 w-5" /></Button></Link>
-              <Link to="/login"><Button size="lg" variant="outline" className="border-white/30 text-white hover:bg-white/10 hover:text-white">{t('landing.browseCourses')}</Button></Link>
+              <Link to="/register"><Button size="md">{t('landing.startNow')} <ArrowLeft className="h-5 w-5" /></Button></Link>
+              <Link to="/login"><Button size="md" variant="outline" className="border-white/30 text-white hover:bg-white/10 hover:text-white">{t('landing.browseCourses')}</Button></Link>
             </div>
             <div className="mt-8 flex flex-wrap gap-6 text-sm text-slate-200">
               <span className="flex items-center gap-2"><BadgeCheck className="h-4 w-4 text-gold" /> {t('landing.feature1Title')}</span>
@@ -135,8 +135,8 @@ export default function Landing() {
           <h2 className="text-3xl font-extrabold">{t('landing.ctaTitle')}</h2>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-200">{t('landing.ctaText')}</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Link to="/register"><Button size="lg">{t('landing.createFreeAccount')}</Button></Link>
-            <Link to="/login"><Button size="lg" variant="outline" className="border-white/30 text-white hover:bg-white/10 hover:text-white">{t('landing.haveAccountLogin')}</Button></Link>
+            <Link to="/register"><Button size="md">{t('landing.createFreeAccount')}</Button></Link>
+            <Link to="/login"><Button size="md" variant="outline" className="border-white/30 text-white hover:bg-white/10 hover:text-white">{t('landing.haveAccountLogin')}</Button></Link>
           </div>
         </div>
       </section>

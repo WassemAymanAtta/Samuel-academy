@@ -453,4 +453,10 @@ export const en = {
   'student.review': 'Review',
   'student.term': 'Term',
   'student.updatePassword': 'Update password',
+  'landing.feature1Desc': 'Subject → course → unit → lesson, with clear progress at every step.',
+  'landing.feature2Desc': 'Watch explanations and open resources directly inside the lesson.',
+  'landing.feature3Desc': 'Multiple choice, true/false, multi-answer, and short answer.',
+  'common.backToLogin': 'Back to login',
+  'common.confirmPassword': 'Confirm password',
+  'auth.createAccountBtn': 'Create account',
 } as const;

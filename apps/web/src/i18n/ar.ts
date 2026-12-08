@@ -453,4 +453,10 @@ export const ar = {
   'student.review': 'مراجعة',
   'student.term': 'اشتراك فصلي',
   'student.updatePassword': 'تحديث كلمة المرور',
+  'landing.feature1Desc': 'مادة ← كورس ← وحدة ← درس، مع تقدّم واضح لكل خطوة.',
+  'landing.feature2Desc': 'شاهد الشرح وافتح المصادر مباشرة من داخل الدرس.',
+  'landing.feature3Desc': 'اختيار من متعدد، صح/خطأ، متعدد الإجابات، وإجابة قصيرة.',
+  'common.backToLogin': 'العودة إلى تسجيل الدخول',
+  'common.confirmPassword': 'تأكيد كلمة المرور',
+  'auth.createAccountBtn': 'إنشاء الحساب',
 } as const;
