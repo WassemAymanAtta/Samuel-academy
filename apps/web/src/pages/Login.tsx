@@ -122,7 +122,6 @@ export default function Login() {
             <GoogleAuthButton
               disabled={busy}
               onCredential={onGoogle}
-              onError={(message) => setError(message)}
             />
           </div>
 
