@@ -4,6 +4,7 @@ import { Logo } from '../components/Logo';
 import { Badge, Button, Card } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../context/ThemeContext';
+import { LanguageToggle } from '../context/LanguageContext';
 import { usePublicConfig } from '../hooks/usePublicConfig';
 
 const features = [
@@ -29,6 +30,7 @@ export default function Landing() {
           <a href="#content" className="hover:text-navy">المحتوى</a>
         </nav>
         <div className="flex items-center gap-2">
+          <LanguageToggle />
           <ThemeToggle />
           <Link to="/login"><Button variant="ghost" size="sm">دخول</Button></Link>
           <Link to="/register"><Button size="sm">ابدأ مجاناً</Button></Link>

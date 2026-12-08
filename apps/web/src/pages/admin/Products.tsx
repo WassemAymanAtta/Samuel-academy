@@ -45,8 +45,12 @@ export default function Products() {
     onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر حفظ الباقة'),
   });
   const archive = useMutation({
-    mutationFn: (id: string) => api.delete(`/api/admin/products/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.adminProducts }),
+    mutationFn: (id: string) => api.delete<{ ok?: boolean; archived?: boolean }>(`/api/admin/products/${id}`),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.adminProducts });
+      setError(res.archived ? '' : '');
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذر حذف/تعطيل الباقة'),
   });
 
   function open(product?: Product) {

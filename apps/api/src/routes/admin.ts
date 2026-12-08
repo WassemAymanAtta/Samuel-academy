@@ -17,6 +17,7 @@ import { buildImportTemplate, parseExamImportText, type ExamImportPreview } from
 import { extractDocumentText } from '../services/documentText';
 import { aiStatus, solveQuestions, type SolverSuggestion } from '../services/aiSolver';
 import { notifyStudentsSafe } from '../services/notifications';
+import { sendAccountApprovedEmail } from '../lib/mailer';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
@@ -330,6 +331,29 @@ adminRouter.patch(
       fromStatus: student.status,
       toStatus: updated.status,
     });
+
+    if (updated.status === 'ACTIVE' && student.status !== 'ACTIVE') {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: updated.id,
+            type: 'SYSTEM',
+            title: 'تم تفعيل حسابك',
+            body: 'وافق الأدمن على حسابك. يمكنك تسجيل الدخول الآن والبدء في استخدام المنصة.',
+            link: '/login',
+          },
+        });
+      } catch (error) {
+        console.error('account_approved_notification_failed', {
+          userId: updated.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+
+      // Best-effort: email failure must not fail the approval.
+      void sendAccountApprovedEmail(updated.email, updated.name);
+    }
+
     res.json({ student: updated });
   }),
 );

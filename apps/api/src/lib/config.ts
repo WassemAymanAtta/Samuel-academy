@@ -188,5 +188,17 @@ export const config = {
   // Google Identity Services client id (no secret is needed for the ID-token flow).
   // When empty, the Google button is hidden and /auth/google refuses requests.
   google: { clientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim() },
+  // Optional SMTP mailer. When host/user/pass are missing, mail is skipped (logged) so
+  // approvals still succeed. Use an app password for Gmail SMTP.
+  mail: {
+    host: (process.env.SMTP_HOST ?? '').trim(),
+    port: Number(process.env.SMTP_PORT ?? 587),
+    secure: (process.env.SMTP_SECURE ?? 'false').toLowerCase() === 'true',
+    user: (process.env.SMTP_USER ?? '').trim(),
+    pass: (process.env.SMTP_PASS ?? ''),
+    from: (process.env.MAIL_FROM ?? process.env.SMTP_USER ?? '').trim(),
+  },
+  // Public web URL used inside emails (login link). Falls back to WEB_ORIGIN.
+  appUrl: (process.env.APP_URL ?? process.env.WEB_ORIGIN ?? 'http://localhost:5173').trim().replace(/\/$/, ''),
 };
 

@@ -25,6 +25,7 @@ import {
 import { Logo } from './Logo';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../context/ThemeContext';
+import { LanguageToggle } from '../context/LanguageContext';
 import { Button } from './ui';
 import { api } from '../lib/api';
 
@@ -264,6 +265,7 @@ function DashboardShell({ items, panelTitle }: { items: typeof studentNav; panel
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <NotificationBell />
+          <LanguageToggle />
           <ThemeToggle />
           <div className="hidden text-left sm:block">
             <p className="text-xs font-bold text-navy">{user?.name}</p>
@@ -361,7 +363,7 @@ export function PublicLayout() {
       <Outlet />
       <footer className="border-t border-line bg-surface py-8 text-center text-xs text-muted">
         <div className="mb-3 flex justify-center"><Logo /></div>
-        <div className="mb-4 flex justify-center"><ThemeToggle /></div>
+        <div className="mb-4 flex justify-center gap-2"><LanguageToggle /><ThemeToggle /></div>
         <p>© 2026 صموئيل أكاديمي — منصة تعليمية تجريبية (MVP)</p>
         <p className="mt-1">بيانات الدفع المعروضة تجريبية وغير حقيقية.</p>
       </footer>
