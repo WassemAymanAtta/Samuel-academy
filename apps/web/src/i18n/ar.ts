@@ -1006,4 +1006,7 @@ export const ar = {
   "admin.content.uploading": "جارٍ الرفع...",
   "admin.import.title": "admin.import.title",
   "admin.import.reviewTitle": "admin.import.reviewTitle",
+  // --- fix missing ---
+  "common.unexpectedError": "حدث خطأ غير متوقع",
+  "admin.content.sortOrder": "الترتيب",
 } as const;
