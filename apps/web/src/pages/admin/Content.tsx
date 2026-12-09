@@ -132,13 +132,13 @@ export default function Content() {
       return id ? api.put(`/api/admin/${kind}/${id}`, payload) : api.post(`/api/admin/${kind}`, payload);
     },
     onSuccess: () => { invalidate(); setEditing(null); setError(''); },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر الحفظ'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('common.unexpectedError')),
   });
 
   const remove = useMutation({
     mutationFn: ({ kind, id }: { kind: Kind; id: string }) => api.delete(`/api/admin/${kind}/${id}`),
     onSuccess: invalidate,
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'تعذّر الحذف'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('common.unexpectedError')),
   });
 
   function patchForm(patch: FormPatch) {
@@ -246,7 +246,7 @@ export default function Content() {
         videoUrl: null,
       });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذّر رفع الملف');
+      setError(err instanceof ApiError ? err.message : t('admin.content.uploadError'));
     } finally {
       setUploading(false);
       event.target.value = '';
@@ -346,7 +346,7 @@ export default function Content() {
                   <td className="p-4 font-bold text-navy">{item.title}</td>
                   <td className="p-4 text-xs text-muted">{item.unitTitle} / {item.courseTitle}</td>
                   <td className="p-4">{item.mediaFile || item.videoUrl ? <Badge tone="teal">{item.mediaFile ? (item.mediaFile.mimeType.startsWith('audio') ? 'MP3' : 'MP4') : t('admin.content.link')}</Badge> : <Badge tone="slate">{t('admin.content.none')}</Badge>}</td>
-                  <td className="p-4">{hasPdf(item) ? <Badge tone="teal">موجود</Badge> : <Badge tone="slate">—</Badge>}</td>
+                  <td className="p-4">{hasPdf(item) ? <Badge tone="teal">{t('admin.content.exists')}</Badge> : <Badge tone="slate">—</Badge>}</td>
                   <td className="p-4"><RowActions onEdit={() => open('lessons', item)} onDelete={() => remove.mutate({ kind: 'lessons', id: item.id })} editLabel={t('admin.content.editAction')} deleteLabel={t('common.delete')} confirmMessage={t('admin.content.deleteConfirm')} /></td>
                 </tr>
               ))}
@@ -428,7 +428,7 @@ export default function Content() {
                   <Field label={t('admin.content.uploadPdf')} hint={t('admin.content.pdfHint').replace('{max}', String(Math.round(maxUploadBytes / 1024 / 1024)))}>
                     <div className="flex flex-wrap items-center gap-3">
                       <input type="file" accept="application/pdf,.pdf" onChange={selectPdf} disabled={uploading} className="max-w-full text-xs" />
-                      {uploading && <span className="text-xs font-bold text-teal-dark">جارٍ الرفع...</span>}
+                      {uploading && <span className="text-xs font-bold text-teal-dark">{t('admin.content.uploading')}</span>}
                     </div>
                     {editing.form.pdfFileId && (
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal/20 bg-teal-light/50 p-3 text-xs">
@@ -454,7 +454,7 @@ export default function Content() {
                 <label className="flex items-end gap-2 pb-2 text-sm font-bold"><input type="checkbox" className="h-4 w-4 accent-teal" checked={!!editing.form.isPublished} onChange={(e) => setField('isPublished', e.target.checked)} /> {t('admin.content.published')}</label>
               </div>
             ) : (
-              <Field label="الترتيب"><TextInput type="number" min={0} value={Number(editing.form.sortOrder ?? 0)} onChange={(e) => setField('sortOrder', Number(e.target.value))} /></Field>
+              <Field label={t('admin.content.sortOrder')}><TextInput type="number" min={0} value={Number(editing.form.sortOrder ?? 0)} onChange={(e) => setField('sortOrder', Number(e.target.value))} /></Field>
             )}
 
             <div className="flex justify-end gap-2 pt-3">
