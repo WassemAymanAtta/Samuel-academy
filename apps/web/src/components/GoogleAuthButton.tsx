@@ -91,11 +91,6 @@ export function GoogleAuthButton({ onCredential, disabled }: Props) {
 
   return (
     <div className="mt-6">
-      <div className="mb-4 flex items-center gap-3 text-xs font-bold text-muted">
-        <span className="h-px flex-1 bg-line" />
-        {t('auth.or')}
-        <span className="h-px flex-1 bg-line" />
-      </div>
       <div className="flex min-h-[44px] justify-center" ref={holder} aria-busy={!failed} />
       {failed && <p className="mt-2 text-center text-xs font-bold text-rose-600">{t('auth.googleLoadFailed')}</p>}
       {disabled && <p className="mt-2 text-center text-xs text-muted">{t('auth.googleDisabled')}</p>}

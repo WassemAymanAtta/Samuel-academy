@@ -57,7 +57,7 @@ export default function Landing() {
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg">{t('landing.heroSubtitle')}</p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link to="/register"><Button size="md">{t('landing.startNow')} <ArrowLeft className="h-5 w-5" /></Button></Link>
-              <Link to="/login"><Button size="md" variant="outline" className="border-white/30 text-white hover:bg-white/10 hover:text-white">{t('landing.browseCourses')}</Button></Link>
+              <Link to="/login"><Button size="md" variant="onDark">{t('landing.browseCourses')}</Button></Link>
             </div>
             <div className="mt-8 flex flex-wrap gap-6 text-sm text-slate-200">
               <span className="flex items-center gap-2"><BadgeCheck className="h-4 w-4 text-gold" /> {t('landing.feature1Title')}</span>
@@ -97,14 +97,14 @@ export default function Landing() {
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-sm font-bold text-teal">{t('landing.features')}</p>
-          <h2 className="mt-2 text-3xl font-extrabold text-navy sm:text-4xl">{t('landing.heroTitle')}</h2>
+          <h2 className="mt-2 text-3xl font-extrabold text-navy dark:text-white sm:text-4xl">{t('landing.heroTitle')}</h2>
           <p className="mt-3 text-sm leading-relaxed text-muted">{t('landing.heroSubtitle')}</p>
         </div>
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {features.map(({ icon: Icon, title, text }) => (
             <Card key={title} className="p-6 transition hover:-translate-y-1 hover:shadow-lift">
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-light text-teal"><Icon className="h-6 w-6" /></div>
-              <h3 className="text-base font-extrabold text-navy">{title}</h3>
+              <h3 className="text-base font-extrabold text-navy dark:text-white">{title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted">{text}</p>
             </Card>
           ))}
@@ -115,13 +115,13 @@ export default function Landing() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-sm font-bold text-teal">{t('landing.howTitle')}</p>
-            <h2 className="mt-2 text-3xl font-extrabold text-navy">{t('landing.startNow')}</h2>
+            <h2 className="mt-2 text-3xl font-extrabold text-navy dark:text-white">{t('landing.startNow')}</h2>
           </div>
           <div className="mt-10 grid gap-6 md:grid-cols-3">
             {steps.map((step) => (
               <Card key={step.num} className="p-6 text-center">
                 <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-navy text-lg font-extrabold text-white">{step.num}</div>
-                <h3 className="text-base font-extrabold text-navy">{step.title}</h3>
+                <h3 className="text-base font-extrabold text-navy dark:text-white">{step.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{step.text}</p>
               </Card>
             ))}
@@ -136,7 +136,7 @@ export default function Landing() {
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-200">{t('landing.ctaText')}</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link to="/register"><Button size="md">{t('landing.createFreeAccount')}</Button></Link>
-            <Link to="/login"><Button size="md" variant="outline" className="border-white/30 text-white hover:bg-white/10 hover:text-white">{t('landing.haveAccountLogin')}</Button></Link>
+            <Link to="/login"><Button size="md" variant="onDark">{t('landing.haveAccountLogin')}</Button></Link>
           </div>
         </div>
       </section>

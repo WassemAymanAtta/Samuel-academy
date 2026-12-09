@@ -3,7 +3,7 @@ import { Loader2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'teal' | 'outline' | 'ghost' | 'danger' | 'gold';
+  variant?: 'primary' | 'teal' | 'outline' | 'onDark' | 'ghost' | 'danger' | 'gold';
   size?: 'sm' | 'md';
   loading?: boolean;
 };
@@ -14,6 +14,7 @@ export function Button({ variant = 'primary', size = 'md', loading, className = 
     teal: 'bg-teal text-white hover:bg-teal-dark',
     gold: 'bg-gold text-navy hover:bg-amber-400',
     outline: 'border border-line bg-surface text-ink hover:border-teal hover:text-teal-dark',
+    onDark: 'border border-white/30 bg-transparent text-white hover:bg-white/10',
     ghost: 'text-ink hover:bg-surface-alt',
     danger: 'bg-rose-600 text-white hover:bg-rose-700',
   }[variant];
