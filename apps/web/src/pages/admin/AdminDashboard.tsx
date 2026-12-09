@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { BookOpen, ClipboardList, CreditCard, GraduationCap, Users, Wallet } from 'lucide-react';
 import { api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Card, EmptyState, PageHeader, Spinner, StatCard, formatDate, formatMoney } from '../../components/ui';
+import { StaggerGroup, StaggerItem } from '../../components/motion';
 import { errorMessage } from '../../context/AuthContext';
 import { useI18n } from '../../i18n';
 
@@ -36,19 +37,19 @@ export default function AdminDashboard() {
   if (!data) return null;
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader title={t('admin.dashboard.title')} subtitle={t('admin.dashboard.subtitle')} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label={t('admin.dashboard.students')} value={data.stats.students} icon={<Users className="h-5 w-5" />} note={`${data.stats.pendingStudents} ${t('admin.dashboard.pendingApproval')}`} />
-        <StatCard label={t('admin.dashboard.pendingPayments')} value={data.stats.pendingPayments} icon={<CreditCard className="h-5 w-5" />} note={t('admin.dashboard.pendingReview')} />
-        <StatCard
+      <StaggerGroup className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StaggerItem><StatCard label={t('admin.dashboard.students')} value={data.stats.students} icon={<Users className="h-5 w-5" />} note={`${data.stats.pendingStudents} ${t('admin.dashboard.pendingApproval')}`} /></StaggerItem>
+        <StaggerItem><StatCard label={t('admin.dashboard.pendingPayments')} value={data.stats.pendingPayments} icon={<CreditCard className="h-5 w-5" />} note={t('admin.dashboard.pendingReview')} /></StaggerItem>
+        <StaggerItem><StatCard
           label={t('admin.dashboard.educationalContent')}
           value={data.stats.lessons}
           icon={<BookOpen className="h-5 w-5" />}
           note={`${countLabel(data.stats.subjects, t('admin.dashboard.oneSubject'), t('admin.dashboard.twoSubjects'), t('admin.dashboard.subjectsMany'))} · ${countLabel(data.stats.courses, t('admin.dashboard.oneCourse'), t('admin.dashboard.twoCourses'), t('admin.dashboard.coursesMany'))} · ${countLabel(data.stats.exams, t('admin.dashboard.oneExam'), t('admin.dashboard.twoExams'), t('admin.dashboard.examsMany'))}`}
-        />
-        <StatCard label={t('admin.dashboard.approvedTotal')} value={formatMoney(data.stats.approvedRevenueCents)} icon={<Wallet className="h-5 w-5" />} note={t('admin.dashboard.approvedNote')} />
-      </div>
+        /></StaggerItem>
+        <StaggerItem><StatCard label={t('admin.dashboard.approvedTotal')} value={formatMoney(data.stats.approvedRevenueCents)} icon={<Wallet className="h-5 w-5" />} note={t('admin.dashboard.approvedNote')} /></StaggerItem>
+      </StaggerGroup>
 
       <div className="mt-8 grid gap-6 xl:grid-cols-3">
         <section className="min-w-0 xl:col-span-2">

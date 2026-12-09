@@ -136,7 +136,7 @@ export default function Exams() {
   const selected = detail.data?.exam;
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader
         title={t('admin.examsTitle')}
         subtitle={t('admin.examsSubtitle')}

@@ -97,7 +97,7 @@ export default function Purchases() {
   const scopeLabel = (product: Product) => product.subject?.name ?? product.course?.title ?? product.unit?.title ?? product.lesson?.title ?? product.exam?.title ?? t('common.general');
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader title={t('student.purchasesTitle')} subtitle={t('student.paymentsSubtitle')} />
 
       {success && <div className="mb-5"><Alert kind="success">{success}</Alert></div>}

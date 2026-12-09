@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, CheckCircle2, Lock, Send, XCircle } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ApiError, api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Button, Card, Spinner, TextInput } from '../../components/ui';
+import { DURATION, EASE_OUT } from '../../lib/motion';
 import { useI18n } from '../../i18n';
 
 interface Question { id: string; type: 'MCQ' | 'TRUE_FALSE' | 'MULTIPLE_SELECT' | 'SHORT_ANSWER'; prompt: string; points: number; options?: string[]; config?: { options?: string[] } }
@@ -81,7 +83,7 @@ export default function ExamPage() {
   if (!data.canAccess) {
     const products = data.unlockProducts ?? [];
     return (
-      <div className="mx-auto max-w-2xl animate-fade-up">
+      <div className="mx-auto max-w-2xl">
         <Link to="/app/catalog" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> {t('nav.catalog')}</Link>
         <Card className="p-8 text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gold-light text-gold"><Lock className="h-7 w-7" /></div>
@@ -105,7 +107,7 @@ export default function ExamPage() {
 
   if (result) {
     return (
-      <div className="mx-auto max-w-4xl animate-fade-up">
+      <div className="mx-auto max-w-4xl">
         <Link to="/app/results" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> {t('student.backToResults')}</Link>
         <Card className="overflow-hidden">
           <div className={`p-8 text-center text-white ${result.passed ? 'bg-teal' : 'bg-navy'}`}>
@@ -144,7 +146,7 @@ export default function ExamPage() {
 
   if (!attempt) {
     return (
-      <div className="mx-auto max-w-3xl animate-fade-up">
+      <div className="mx-auto max-w-3xl">
         <Link to="/app/catalog" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> {t('nav.catalog')}</Link>
         <Card className="p-8">
           <h1 className="text-2xl font-extrabold text-navy">{data.exam.title}</h1>
@@ -176,7 +178,7 @@ export default function ExamPage() {
   function requestAbandon() { if (!attempt || abandon.isPending) return; if (window.confirm(t('student.confirmAbandon'))) abandon.mutate(); }
 
   return (
-    <div className="mx-auto max-w-3xl animate-fade-up">
+    <div className="mx-auto max-w-3xl">
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-4">
           <div><p className="text-sm font-extrabold text-navy">{data.exam.title}</p><p className="text-xs text-muted">{t('student.question')} {current + 1} / {total}</p></div>
@@ -193,6 +195,14 @@ export default function ExamPage() {
           <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full bg-teal transition-all" style={{ width: `${((current + 1) / total) * 100}%` }} /></div>
 
           <div className="mt-6">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={q.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: DURATION.fast, ease: EASE_OUT }}
+              >
             <div className="flex items-start justify-between gap-3">
               <div><p className="text-lg font-extrabold leading-relaxed text-navy">{q.prompt}</p><p className="mt-1 text-xs text-muted">{t(typeLabelKey[q.type] as any)} • {q.points} {t('student.points')}</p></div>
               <Badge tone="slate">{q.points} {t('student.points')}</Badge>
@@ -218,6 +228,8 @@ export default function ExamPage() {
                 {!check.data.correct && <p className="mt-1 text-xs font-bold text-rose-600/80">{t('student.wrongHint')}</p>}
               </div>
             )}
+              </motion.div>
+            </AnimatePresence>
 
             {(error || check.isError) && <div className="mt-4"><Alert kind="error">{error || t('student.submitError')}</Alert></div>}
 

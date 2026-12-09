@@ -53,7 +53,7 @@ export default function Payments() {
   }
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader title={t('admin.paymentsTitle')} subtitle={t('admin.paymentsSubtitle')} />
       {success && <div className="mb-5"><Alert kind="success">{success}</Alert></div>}
       {error && <div className="mb-5"><Alert kind="error">{error}</Alert></div>}

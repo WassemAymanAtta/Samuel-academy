@@ -33,7 +33,7 @@ export default function Results() {
     if (!detail.data) return <div className="text-sm text-rose-600">{t('student.loadResultError')}</div>;
     const { attempt, feedback } = detail.data;
     return (
-      <div className="mx-auto max-w-3xl animate-fade-up">
+      <div className="mx-auto max-w-3xl">
         <Link to="/app/results" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> {t('student.allGrades')}</Link>
         <Card className="min-w-0 overflow-hidden">
           <div className="bg-navy p-6 text-white">
@@ -65,7 +65,7 @@ export default function Results() {
   if (list.isLoading) return <Spinner />;
   const attempts = list.data?.attempts ?? [];
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader title={t('student.resultsTitle')} subtitle={t('student.resultsSub')} />
       {attempts.length === 0 ? (
         <EmptyState title={t('student.noGrades')} description={t('student.noGradesDesc')} action={<Link to="/app/catalog"><span className="inline-flex rounded-xl bg-navy px-5 py-2.5 text-sm font-bold text-white">{t('student.browseCourses')}</span></Link>} />

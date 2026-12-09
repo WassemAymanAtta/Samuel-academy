@@ -4,6 +4,7 @@ import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { Alert, Button, Card, Field, TextInput } from '../components/ui';
+import { Reveal } from '../components/motion';
 import { errorMessage, useAuth } from '../context/AuthContext';
 import { usePublicConfig } from '../hooks/usePublicConfig';
 import { useI18n } from '../i18n';
@@ -59,7 +60,7 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-navy px-4 py-8 sm:px-6 sm:py-10">
       <div className="mx-auto grid w-full max-w-5xl items-center gap-8 lg:grid-cols-2 lg:gap-10">
-        <div className="hidden text-white lg:block">
+        <Reveal className="hidden text-white lg:block">
           <div className="mb-10"><Logo /></div>
           <p className="text-sm font-bold uppercase tracking-widest text-gold">Samuel Academy</p>
           <h1 className="mt-3 text-5xl font-extrabold leading-tight">{t('auth.welcomeBack')}</h1>
@@ -87,9 +88,10 @@ export default function Login() {
               <p className="font-bold text-white">{t('auth.pendingNotice')}</p>
             </div>
           )}
-        </div>
+        </Reveal>
 
-        <Card className="mx-auto w-full max-w-md p-6 sm:p-8">
+        <Reveal delay={0.08} className="mx-auto w-full max-w-md">
+        <Card className="w-full p-6 sm:p-8">
           <div className="mb-6 flex justify-center lg:hidden"><Logo compact /></div>
           <h2 className="text-2xl font-extrabold text-navy">{t('auth.loginTitle')}</h2>
           <p className="mt-1 text-sm text-muted">{t('auth.loginSubtitle')}</p>
@@ -155,6 +157,7 @@ export default function Login() {
             <ArrowLeft className="h-3.5 w-3.5" /> {t('error.goHome')}
           </Link>
         </Card>
+        </Reveal>
       </div>
     </div>
   );

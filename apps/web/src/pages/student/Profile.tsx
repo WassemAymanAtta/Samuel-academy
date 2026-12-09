@@ -51,7 +51,7 @@ export default function StudentProfile() {
   const statusLabel = user.status === 'PENDING' ? t('common.pending') : user.status === 'ACTIVE' ? t('common.active') : user.status === 'REJECTED' ? t('common.rejected') : user.status;
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader title={t('student.profileTitle')} subtitle={t('student.profileSub')} />
       <div className="grid gap-6 xl:grid-cols-2">
         <Card className="p-6">

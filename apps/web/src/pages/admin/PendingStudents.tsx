@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, UserCheck, XCircle } from 'lucide-react';
 import { ApiError, api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner, formatDate } from '../../components/ui';
+import { TabPanel } from '../../components/motion';
 import { useI18n } from '../../i18n';
 
 type Status = 'PENDING' | 'ACTIVE' | 'REJECTED';
@@ -46,7 +47,7 @@ export default function PendingStudents() {
   const students = list.data?.students ?? [];
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader
         title={t('admin.pendingPageTitle')}
         subtitle={t('admin.pendingPageSubtitle')}
@@ -71,6 +72,7 @@ export default function PendingStudents() {
         </button>
       </div>
 
+      <TabPanel tabKey={tab}>
       {list.isLoading ? (
         <Spinner />
       ) : students.length === 0 ? (
@@ -129,6 +131,7 @@ export default function PendingStudents() {
           </div>
         </Card>
       )}
+      </TabPanel>
     </div>
   );
 }

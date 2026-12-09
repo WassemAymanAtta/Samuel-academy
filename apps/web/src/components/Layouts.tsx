@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BadgePercent,
   Bell,
@@ -28,6 +29,8 @@ import { LanguageToggle } from '../context/LanguageContext';
 import { Button } from './ui';
 import { api } from '../lib/api';
 import { useI18n } from '../i18n';
+import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
+import { PageTransition } from './motion';
 
 function NavItems({ items, onNavigate }: { items: { to: string; label: string; icon: any; end?: boolean }[]; onNavigate?: () => void }) {
   return (
@@ -39,13 +42,24 @@ function NavItems({ items, onNavigate }: { items: { to: string; label: string; i
           end={end}
           onClick={onNavigate}
           className={({ isActive }) =>
-            `flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-              isActive ? 'bg-teal-light text-teal-dark' : 'text-slate-500 hover:bg-slate-50 hover:text-navy'
+            `relative flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              isActive ? 'text-teal-dark' : 'text-slate-500 hover:bg-slate-50 hover:text-navy'
             }`
           }
         >
-          <Icon className="h-[18px] w-[18px]" />
-          <span>{label}</span>
+          {({ isActive }) => (
+            <>
+              {isActive && (
+                <motion.span
+                  layoutId="sidebar-nav-active"
+                  className="absolute inset-0 rounded-xl bg-teal-light"
+                  transition={SPRING.snappy}
+                />
+              )}
+              <Icon className="relative h-[18px] w-[18px]" />
+              <span className="relative">{label}</span>
+            </>
+          )}
         </NavLink>
       ))}
     </nav>
@@ -143,14 +157,29 @@ function NotificationBell() {
       >
         <Bell className="h-[18px] w-[18px]" />
         {unread > 0 && (
-          <span className="absolute -top-0.5 -left-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white">
+          <motion.span
+            key={unread}
+            initial={{ scale: 0.6, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={SPRING.snappy}
+            className="absolute -top-0.5 -left-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white"
+          >
             {unread > 9 ? '9+' : unread}
-          </span>
+          </motion.span>
         )}
       </button>
 
-      {open && (
-        <div className="absolute left-0 top-11 z-50 w-[min(88vw,21rem)] overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-lift animate-soft-pop">
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="notifications"
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={SPRING.snappy}
+            style={{ transformOrigin: 'top left' }}
+            className="absolute left-0 top-11 z-50 w-[min(88vw,21rem)] overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-lift"
+          >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <p className="text-sm font-extrabold text-navy">{t('notif.title')}</p>
             {unread > 0 && (
@@ -191,8 +220,9 @@ function NotificationBell() {
               })
             )}
           </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -202,6 +232,7 @@ function DashboardShell({ kind }: { kind: 'student' | 'admin' }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const outlet = useOutlet();
   const [open, setOpen] = useState(false);
 
   const items = kind === 'student'
@@ -291,14 +322,21 @@ function DashboardShell({ kind }: { kind: 'student' | 'admin' }) {
         </div>
       </header>
 
-      {open && (
-        <button
-          type="button"
-          aria-label={t('nav.closeMenu')}
-          onClick={() => setOpen(false)}
-          className="fixed inset-0 z-40 bg-navy/50 backdrop-blur-sm lg:hidden"
-        />
-      )}
+      <AnimatePresence>
+        {open && (
+          <motion.button
+            key="drawer-backdrop"
+            type="button"
+            aria-label={t('nav.closeMenu')}
+            onClick={() => setOpen(false)}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: DURATION.fast, ease: EASE_OUT }}
+            className="fixed inset-0 z-40 bg-navy/50 backdrop-blur-sm lg:hidden"
+          />
+        )}
+      </AnimatePresence>
 
       <div className="mx-auto flex w-full max-w-[1500px]">
         <aside
@@ -323,7 +361,7 @@ function DashboardShell({ kind }: { kind: 'student' | 'admin' }) {
         </aside>
 
         <main className="min-w-0 flex-1 p-4 pb-24 md:p-7 md:pb-24 lg:p-9 lg:pb-9">
-          <Outlet />
+          <PageTransition routeKey={location.pathname}>{outlet}</PageTransition>
         </main>
       </div>
 
@@ -333,10 +371,21 @@ function DashboardShell({ kind }: { kind: 'student' | 'admin' }) {
             key={to}
             to={to}
             end={end}
-            className={({ isActive }) => `flex flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[11px] font-bold ${isActive ? 'text-teal-dark' : 'text-muted'}`}
+            className={({ isActive }) => `relative flex flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[11px] font-bold ${isActive ? 'text-teal-dark' : 'text-muted'}`}
           >
-            <Icon className="h-5 w-5" />
-            {short}
+            {({ isActive }) => (
+              <>
+                {isActive && (
+                  <motion.span
+                    layoutId="bottom-nav-active"
+                    className="absolute inset-x-2 inset-y-1 rounded-xl bg-teal-light/80"
+                    transition={SPRING.snappy}
+                  />
+                )}
+                <Icon className="relative h-5 w-5" />
+                <span className="relative">{short}</span>
+              </>
+            )}
           </NavLink>
         ))}
         {hasMore && (
@@ -364,9 +413,11 @@ export function AdminLayout() {
 
 export function PublicLayout() {
   const { t } = useI18n();
+  const location = useLocation();
+  const outlet = useOutlet();
   return (
     <div className="min-h-screen">
-      <Outlet />
+      <PageTransition routeKey={location.pathname}>{outlet}</PageTransition>
       <footer className="border-t border-line bg-surface py-8 text-center text-xs text-muted">
         <div className="mb-3 flex justify-center"><Logo /></div>
         <div className="mb-4 flex justify-center gap-2"><LanguageToggle /><ThemeToggle /></div>

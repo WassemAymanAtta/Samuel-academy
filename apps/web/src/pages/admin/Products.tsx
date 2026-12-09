@@ -77,7 +77,7 @@ export default function Products() {
   if (products.isLoading) return <Spinner />;
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader title={t('admin.productsTitle')} subtitle={t('admin.productsSubtitle')} action={<Button onClick={() => open()}><Plus className="h-4 w-4" /> {t('admin.products.addNew')}</Button>} />
       {error && <div className="mb-5"><Alert kind="error">{error}</Alert></div>}
 

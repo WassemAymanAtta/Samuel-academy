@@ -25,7 +25,7 @@ export default function Progress() {
   if (isLoading) return <Spinner />;
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader title={t('admin.progressTitle')} subtitle={t('admin.progressSubtitle')} />
       <div className="mb-6 grid gap-3 sm:grid-cols-2">
         <div className="relative"><Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><TextInput placeholder={t('admin.searchStudent')} value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} className="pr-10" /></div>

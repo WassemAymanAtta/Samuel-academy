@@ -1,8 +1,10 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import { AnimatePresence, motion, type HTMLMotionProps } from 'motion/react';
 import { Loader2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { DURATION, EASE_OUT, SPRING, TRANSITION, scaleIn } from '../lib/motion';
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = HTMLMotionProps<'button'> & {
   variant?: 'primary' | 'teal' | 'outline' | 'onDark' | 'ghost' | 'danger' | 'gold';
   size?: 'sm' | 'md';
   loading?: boolean;
@@ -20,19 +22,28 @@ export function Button({ variant = 'primary', size = 'md', loading, className = 
   }[variant];
   const sizing = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-5 py-2.5 text-sm';
   return (
-    <button
+    <motion.button
       {...props}
       disabled={disabled || loading}
+      whileHover={disabled || loading ? undefined : { y: -1 }}
+      whileTap={disabled || loading ? undefined : { scale: 0.97 }}
+      transition={SPRING.snappy}
       className={`inline-flex items-center justify-center gap-2 rounded-xl font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${sizing} ${className}`}
     >
       {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-      {children}
-    </button>
+      {children as ReactNode}
+    </motion.button>
   );
 }
 
-export function Card({ className = '', children }: { className?: string; children: ReactNode }) {
-  return <div className={`rounded-2xl border border-line bg-surface shadow-card ${className}`}>{children}</div>;
+export function Card({ className = '', children, interactive = false }: { className?: string; children: ReactNode; interactive?: boolean }) {
+  const classes = `rounded-2xl border border-line bg-surface shadow-card ${className}`;
+  if (!interactive) return <div className={classes}>{children}</div>;
+  return (
+    <motion.div whileHover={{ y: -3 }} transition={SPRING.soft} className={classes}>
+      {children}
+    </motion.div>
+  );
 }
 
 export function Badge({ children, tone = 'slate', className = '' }: { children: ReactNode; tone?: 'slate' | 'teal' | 'gold' | 'rose' | 'navy'; className?: string }) {
@@ -59,12 +70,17 @@ export function Spinner({ label }: { label?: string }) {
 
 export function EmptyState({ title, description, action, icon }: { title: string; description?: string; action?: ReactNode; icon?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface px-6 py-14 text-center">
+    <motion.div
+      initial="hidden"
+      animate="visible"
+      variants={scaleIn}
+      className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface px-6 py-14 text-center"
+    >
       <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-light text-2xl text-teal-dark">{icon ?? '✦'}</div>
       <h3 className="text-base font-bold text-ink">{title}</h3>
       {description && <p className="mt-2 max-w-md text-sm text-muted">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
-    </div>
+    </motion.div>
   );
 }
 
@@ -106,27 +122,55 @@ export function Alert({ kind = 'info', children }: { kind?: 'info' | 'error' | '
     success: 'border-emerald-100 bg-emerald-50 text-emerald-800',
     warning: 'border-amber-100 bg-gold-light text-amber-900',
   }[kind];
-  return <div className={`rounded-xl border px-4 py-3 text-sm leading-relaxed ${styles}`}>{children}</div>;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={TRANSITION.standard}
+      role={kind === 'error' ? 'alert' : 'status'}
+      className={`rounded-xl border px-4 py-3 text-sm leading-relaxed ${styles}`}
+    >
+      {children}
+    </motion.div>
+  );
 }
 
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   const { t } = useI18n();
-  if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4" onMouseDown={onClose}>
-      <div
-        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl bg-surface shadow-lift ${wide ? 'max-w-3xl' : 'max-w-xl'}`}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
-          <h2 className="text-lg font-extrabold text-ink">{title}</h2>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-slate-100" aria-label={t('common.close')}>
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
-      </div>
-    </div>
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="modal-backdrop"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4"
+          onMouseDown={onClose}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: DURATION.fast, ease: EASE_OUT }}
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl bg-surface shadow-lift ${wide ? 'max-w-3xl' : 'max-w-xl'}`}
+            onMouseDown={(event) => event.stopPropagation()}
+            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.98 }}
+            transition={SPRING.soft}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
+              <h2 className="text-lg font-extrabold text-ink">{title}</h2>
+              <button onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-slate-100" aria-label={t('common.close')}>
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

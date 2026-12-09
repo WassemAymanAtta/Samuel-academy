@@ -111,7 +111,7 @@ export default function LessonPage() {
   if (error instanceof ApiError && error.status === 403 && (error.body as LockedLesson | null)?.locked) {
     const locked = error.body as LockedLesson;
     return (
-      <div className="mx-auto max-w-2xl animate-fade-up">
+      <div className="mx-auto max-w-2xl">
         <Link to="/app/catalog" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted"><ArrowRight className="h-3.5 w-3.5" /> {t('student.backToCourses')}</Link>
         <Card className="p-8 text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gold-light text-gold"><Lock className="h-7 w-7" /></div>
@@ -139,7 +139,7 @@ export default function LessonPage() {
   const pdfTitle = lesson.pdfTitle ?? lesson.pdfFile?.originalName ?? 'PDF';
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
         <Link to={`/app/course/${lesson.unit.course.id}`} className="mb-2 inline-flex items-center gap-1 text-xs font-bold text-muted hover:text-teal-dark"><ArrowRight className="h-3.5 w-3.5" /> {t('student.backToCourse')}</Link>
         <div className="flex gap-2">{prev && <Link to={`/app/lesson/${prev.id}`}><Button variant="ghost" size="sm"><ArrowRight className="h-3.5 w-3.5" /> {t('student.prevLesson')}</Button></Link>}{next && <Link to={`/app/lesson/${next.id}`}><Button variant="ghost" size="sm">{t('student.nextLesson')} <ArrowLeft className="h-3.5 w-3.5" /></Button></Link>}</div>

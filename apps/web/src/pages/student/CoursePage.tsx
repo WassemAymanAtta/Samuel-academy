@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, Download, FileText, Lock, PlayCircle, Video } from 'lucide-react';
 import { api, privateFileUrl, queryKeys } from '../../lib/api';
 import { Badge, Button, Card, Spinner } from '../../components/ui';
+import { StaggerGroup, StaggerItem } from '../../components/motion';
 import { useI18n } from '../../i18n';
 
 interface PdfFileMeta {
@@ -53,7 +54,7 @@ export default function CoursePage() {
   const percent = allLessons.length ? Math.round((completed / allLessons.length) * 100) : 0;
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <Link to="/app/catalog" className="mb-5 inline-flex items-center gap-1.5 text-xs font-bold text-muted hover:text-teal-dark"><ArrowRight className="h-3.5 w-3.5" /> {t('student.backToCourses')}</Link>
 
       <Card className="overflow-hidden">
@@ -88,9 +89,10 @@ export default function CoursePage() {
         </div>
       )}
 
-      <div className="mt-8 space-y-5">
+      <StaggerGroup className="mt-8 space-y-5">
         {course.units.map((unit, index) => (
-          <Card key={unit.id} className="overflow-hidden">
+          <StaggerItem key={unit.id}>
+          <Card className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-navy text-xs font-extrabold text-white">{index + 1}</div>
@@ -157,8 +159,9 @@ export default function CoursePage() {
               </div>
             )}
           </Card>
+          </StaggerItem>
         ))}
-      </div>
+      </StaggerGroup>
     </div>
   );
 }

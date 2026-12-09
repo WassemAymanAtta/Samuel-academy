@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Logo';
 import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { Alert, Button, Card, Field, TextInput } from '../components/ui';
+import { Reveal } from '../components/motion';
 import { errorMessage, useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n';
 
@@ -61,14 +62,15 @@ export default function Register() {
 
   return (
     <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-6xl items-center gap-10 px-5 py-12 md:grid-cols-2 md:px-9">
-      <div className="hidden md:block">
+      <Reveal className="hidden md:block">
         <Logo />
         <h1 className="mt-10 text-3xl font-extrabold leading-snug text-navy">{t('auth.registerTitle')}</h1>
         <p className="mt-4 max-w-md text-sm leading-loose text-muted">{t('auth.registerSubtitle')}</p>
         <ul className="mt-8 space-y-3 text-sm font-bold text-slate-600">
           <li>✓ {t('landing.feature1Desc')}</li><li>✓ {t('landing.feature2Desc')}</li><li>✓ {t('landing.feature3Desc')}</li>
         </ul>
-      </div>
+      </Reveal>
+      <Reveal delay={0.08}>
       <Card className="p-7 md:p-9">
         <div className="mb-7 text-center md:hidden"><Logo /></div>
         <h2 className="text-2xl font-extrabold text-navy">{t('auth.createAccount')}</h2>
@@ -100,6 +102,7 @@ export default function Register() {
           </>
         )}
       </Card>
+      </Reveal>
     </div>
   );
 }

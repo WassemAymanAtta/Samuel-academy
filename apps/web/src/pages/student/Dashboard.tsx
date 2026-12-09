@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Award, BookOpen, CheckCircle2, Clock3, CreditCard, PlayCircle, TrendingUp } from 'lucide-react';
 import { api, queryKeys } from '../../lib/api';
 import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar, Spinner, StatCard, formatDate, formatMoney } from '../../components/ui';
+import { StaggerGroup, StaggerItem } from '../../components/motion';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n';
 
@@ -35,35 +36,37 @@ export default function StudentDashboard() {
   const totalAvailableLessons = data.enrolled.reduce((sum, course) => sum + course.totalLessons, 0);
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader
         title={`${t('student.helloName')} ${user?.name?.split(' ')[0] || ''} 👋`}
         subtitle={t('student.dashboardSub')}
         action={<Link to="/app/catalog"><Button variant="outline">{t('student.browseCourses')} <ArrowLeft className="h-4 w-4" /></Button></Link>}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label={t('student.myCourses')} value={data.stats.courses} icon={<BookOpen className="h-5 w-5" />} note={t('student.coursesYouHaveAccessTo')} />
-        <StatCard label={t('student.lessonsCompleted')} value={data.stats.completedLessons} icon={<CheckCircle2 className="h-5 w-5" />} note={`${t('student.outOf')} ${totalAvailableLessons} ${t('student.availableLessonsCount')}`} />
-        <StatCard label={t('student.avgProgress')} value={`${data.stats.averageProgress}%`} icon={<TrendingUp className="h-5 w-5" />} note={t('student.acrossAllCourses')} />
-        <StatCard label={t('student.examsTakenCount')} value={data.stats.examsTaken} icon={<Award className="h-5 w-5" />} note={t('student.withInstantCorrection')} />
-      </div>
+      <StaggerGroup className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StaggerItem><StatCard label={t('student.myCourses')} value={data.stats.courses} icon={<BookOpen className="h-5 w-5" />} note={t('student.coursesYouHaveAccessTo')} /></StaggerItem>
+        <StaggerItem><StatCard label={t('student.lessonsCompleted')} value={data.stats.completedLessons} icon={<CheckCircle2 className="h-5 w-5" />} note={`${t('student.outOf')} ${totalAvailableLessons} ${t('student.availableLessonsCount')}`} /></StaggerItem>
+        <StaggerItem><StatCard label={t('student.avgProgress')} value={`${data.stats.averageProgress}%`} icon={<TrendingUp className="h-5 w-5" />} note={t('student.acrossAllCourses')} /></StaggerItem>
+        <StaggerItem><StatCard label={t('student.examsTakenCount')} value={data.stats.examsTaken} icon={<Award className="h-5 w-5" />} note={t('student.withInstantCorrection')} /></StaggerItem>
+      </StaggerGroup>
 
       {data.continueLearning.length > 0 && (
         <section className="mt-8">
           <div className="mb-4 flex items-center gap-2"><PlayCircle className="h-5 w-5 text-teal" /><h2 className="text-lg font-extrabold text-navy">{t('student.continueLearning')}</h2></div>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <StaggerGroup className="grid gap-4 lg:grid-cols-3">
             {data.continueLearning.map((item) => (
-              <Card key={item.courseId} className="p-5 transition hover:shadow-lift">
-                <p className="text-xs font-bold text-teal-dark">{item.courseTitle}</p>
-                <p className="mt-2 text-sm font-extrabold text-navy">{item.lesson.title}</p>
-                <p className="mt-1 text-xs text-muted">{item.lesson.unitTitle}</p>
-                <Link to={`/app/lesson/${item.lesson.id}`} className="mt-4 inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-dark hover:underline">
-                  {t('student.resumeLesson')} <ArrowLeft className="h-3.5 w-3.5" />
-                </Link>
-              </Card>
+              <StaggerItem key={item.courseId} className="h-full">
+                <Card interactive className="h-full p-5 hover:shadow-lift">
+                  <p className="text-xs font-bold text-teal-dark">{item.courseTitle}</p>
+                  <p className="mt-2 text-sm font-extrabold text-navy">{item.lesson.title}</p>
+                  <p className="mt-1 text-xs text-muted">{item.lesson.unitTitle}</p>
+                  <Link to={`/app/lesson/${item.lesson.id}`} className="mt-4 inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-dark hover:underline">
+                    {t('student.resumeLesson')} <ArrowLeft className="h-3.5 w-3.5" />
+                  </Link>
+                </Card>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGroup>
         </section>
       )}
 

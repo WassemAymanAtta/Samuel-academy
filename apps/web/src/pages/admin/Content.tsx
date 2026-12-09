@@ -4,6 +4,7 @@ import { BookOpen, FileText, Layers, Pencil, Plus, Trash2, Upload, Video, X } fr
 import { usePublicConfig } from '../../hooks/usePublicConfig';
 import { ApiError, MAX_UPLOAD_BYTES, api, queryKeys } from '../../lib/api';
 import { Alert, Badge, Button, Card, Field, Modal, PageHeader, Select, Spinner, TextArea, TextInput } from '../../components/ui';
+import { TabPanel } from '../../components/motion';
 import { useI18n } from '../../i18n';
 
 type Kind = 'subjects' | 'courses' | 'units' | 'lessons';
@@ -281,7 +282,7 @@ export default function Content() {
   const hasPdf = (item: { pdfFile?: FileMeta | null; pdfUrl?: string | null }) => !!(item.pdfFile || item.pdfUrl);
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader
         title={t('admin.contentTitle')}
         subtitle={t('admin.contentSubtitle')}
@@ -300,6 +301,7 @@ export default function Content() {
       </div>
 
       <Card className="min-w-0 overflow-hidden">
+        <TabPanel tabKey={tab}>
         {tab === 'subjects' && (
           <div className="max-w-full overflow-x-auto">
             <table className="w-full min-w-[640px] text-right text-sm">
@@ -354,6 +356,7 @@ export default function Content() {
             </table>
           </div>
         )}
+        </TabPanel>
       </Card>
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title={`${editing?.id ? t('admin.content.editAction') : t('admin.content.addAction')} ${labels[editing?.kind ?? 'subjects']}`} wide>

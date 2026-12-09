@@ -108,7 +108,7 @@ export default function Discounts() {
   if (list.isLoading) return <Spinner />;
 
   return (
-    <div className="animate-fade-up">
+    <div >
       <PageHeader
         title={t('admin.discountsTitle')}
         subtitle={t('admin.discountsSubtitle')}
