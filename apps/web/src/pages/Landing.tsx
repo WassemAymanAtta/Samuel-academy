@@ -26,7 +26,7 @@ export default function Landing() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <header className="sticky top-0 z-30 border-b border-slate-100/80 bg-white/90 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-slate-100/80 bg-white/90 backdrop-blur dark:border-white/10 dark:bg-surface/90">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
           <Logo />
           <div className="flex items-center gap-2">
@@ -38,7 +38,7 @@ export default function Landing() {
               </Link>
             ) : (
               <>
-                <Link to="/login" className="hidden text-sm font-bold text-navy hover:text-teal-dark sm:block">{t('common.login')}</Link>
+                <Link to="/login" className="hidden text-sm font-bold text-navy hover:text-teal-dark sm:block dark:text-slate-200 dark:hover:text-teal">{t('common.login')}</Link>
                 <Link to="/register"><Button size="sm">{t('landing.startNow')}</Button></Link>
               </>
             )}
