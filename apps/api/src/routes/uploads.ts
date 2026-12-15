@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { asyncHandler, badRequest } from '../lib/errors';
 import { requireAdmin, requireAuth } from '../lib/auth';
 import { prisma } from '../lib/prisma';
 import { config } from '../lib/config';
+import { getStorage, readFirstBytes } from '../lib/storage';
+import { signUploadIntent, verifyUploadIntent } from '../lib/uploadIntent';
+import { directUploadBlockReason } from '../lib/blobAccess';
+import { finalizeBlobUpload } from '../services/blobFinalize';
 
 export const uploadRouter = Router();
 uploadRouter.use(requireAuth);
@@ -36,18 +38,24 @@ function fileNameFrom(req: { header: (name: string) => string | undefined }, fal
 }
 
 async function store(bytes: Buffer, originalName: string, mimeType: string, extension: string, uploadedById: string) {
-  const storedName = `${randomUUID()}${extension}`;
-  const fullPath = path.join(config.uploadDir, storedName);
-  await fs.mkdir(config.uploadDir, { recursive: true });
-  await fs.writeFile(fullPath, bytes, { flag: 'wx' });
+  const storage = getStorage();
+  const storedName = `files/${randomUUID()}${extension}`;
+  await storage.put(storedName, bytes, { contentType: mimeType });
 
   try {
     const file = await prisma.fileAsset.create({
-      data: { originalName, storedName, mimeType, sizeBytes: bytes.length, uploadedById },
+      data: {
+        originalName,
+        storedName,
+        mimeType,
+        sizeBytes: bytes.length,
+        uploadedById,
+        storageProvider: storage.name,
+      },
     });
     return publicFile(file);
   } catch (error) {
-    await fs.unlink(fullPath).catch(() => undefined);
+    await storage.delete(storedName).catch(() => undefined);
     throw error;
   }
 }
@@ -83,7 +91,7 @@ uploadRouter.post(
 );
 
 /** Detect MP4 (ISO BMFF `ftyp`) or MP3 (ID3 tag / MPEG frame sync) from magic bytes. */
-function detectMedia(bytes: Buffer): { mimeType: string; extension: string } {
+export function detectMedia(bytes: Buffer): { mimeType: string; extension: string } {
   if (bytes.length >= 12 && bytes.subarray(4, 8).toString('latin1') === 'ftyp') {
     return { mimeType: 'video/mp4', extension: '.mp4' };
   }
@@ -118,5 +126,120 @@ uploadRouter.post(
       req.user!.id,
     );
     res.status(201).json({ file });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Direct-to-Blob uploads (files above the Vercel request-body limit).
+// Currently fail-closed: private access cannot be enforced (see lib/blobAccess.ts).
+// Step 1: POST /blob/intent -> signed intent + short-lived client token.
+// Step 2: the admin uploads the bytes straight to the private Blob store.
+// Step 3: POST /blob/complete -> server re-verifies the object and records it.
+// ---------------------------------------------------------------------------
+
+function blobUploadTarget(mimeType: string): { extension: string; limit: number } | null {
+  if (mimeType === 'application/pdf') return { extension: '.pdf', limit: config.maxUploadBytes };
+  if (mimeType === 'video/mp4') return { extension: '.mp4', limit: config.maxMediaBytes };
+  if (mimeType === 'audio/mpeg') return { extension: '.mp3', limit: config.maxMediaBytes };
+  return null;
+}
+
+uploadRouter.post(
+  '/blob/intent',
+  asyncHandler(async (req, res) => {
+    const mimeType = String(req.body?.mimeType ?? '').trim().toLowerCase();
+    const sizeBytes = Number(req.body?.sizeBytes);
+    const target = blobUploadTarget(mimeType);
+    if (!target) throw badRequest('Unsupported file type for direct upload');
+    if (!Number.isInteger(sizeBytes) || sizeBytes <= 0) throw badRequest('sizeBytes must be a positive integer');
+    if (sizeBytes > target.limit) throw badRequest(`File exceeds the configured limit (${target.limit} bytes)`);
+    if (config.storageProvider !== 'vercel_blob') throw badRequest('Direct uploads require STORAGE_PROVIDER=vercel_blob');
+    const readWriteToken = (process.env.BLOB_READ_WRITE_TOKEN ?? '').trim();
+    const hasOidc = Boolean((process.env.VERCEL_OIDC_TOKEN ?? '').trim() && (process.env.BLOB_STORE_ID ?? '').trim());
+    const blockReason = directUploadBlockReason({ hasReadWriteToken: Boolean(readWriteToken), hasOidc });
+    if (blockReason) throw badRequest(blockReason);
+
+    const pathname = `files/${randomUUID()}${target.extension}`;
+    const { intent, expiresInSeconds } = signUploadIntent({
+      sub: req.user!.id,
+      pathname,
+      mimeType,
+      maxBytes: sizeBytes,
+    });
+    const { generateClientTokenFromReadWriteToken } = await import('@vercel/blob/client');
+    const clientToken = await generateClientTokenFromReadWriteToken({
+      token: readWriteToken,
+      pathname,
+      maximumSizeInBytes: sizeBytes,
+      allowedContentTypes: [mimeType],
+      validUntil: Date.now() + expiresInSeconds * 1000,
+      addRandomSuffix: false,
+      allowOverwrite: false,
+    });
+    res.status(201).json({ pathname, intent, clientToken, expiresInSeconds, access: 'private' });
+  }),
+);
+
+uploadRouter.post(
+  '/blob/complete',
+  asyncHandler(async (req, res) => {
+    const intent = verifyUploadIntent(String(req.body?.intent ?? ''));
+    if (!intent || intent.sub !== req.user!.id) throw badRequest('Invalid or expired upload intent');
+    if (req.body?.pathname !== intent.pathname) throw badRequest('Upload intent does not match the object');
+    const target = blobUploadTarget(intent.mimeType);
+    if (!target) throw badRequest('Unsupported file type');
+    const hasOidc = Boolean((process.env.VERCEL_OIDC_TOKEN ?? '').trim() && (process.env.BLOB_STORE_ID ?? '').trim());
+    const blockReason = directUploadBlockReason({
+      hasReadWriteToken: Boolean((process.env.BLOB_READ_WRITE_TOKEN ?? '').trim()),
+      hasOidc,
+    });
+    if (blockReason) throw badRequest(blockReason);
+
+    const storage = getStorage();
+    if (storage.name !== 'vercel_blob') throw badRequest('Object is not in Blob storage');
+
+    const info = await storage.head(intent.pathname);
+    if (!info) throw badRequest('Uploaded object was not found');
+    if (info.size <= 0 || info.size > intent.maxBytes) {
+      await storage.delete(intent.pathname).catch(() => undefined);
+      throw badRequest('Uploaded object has an unexpected size');
+    }
+
+    const read = await storage.get(intent.pathname);
+    if (!read) throw badRequest('Uploaded object is unreadable');
+    const firstBytes = await readFirstBytes(read.stream, 12);
+    const looksValid =
+      intent.mimeType === 'application/pdf'
+        ? firstBytes.subarray(0, 5).toString('latin1') === '%PDF-'
+        : intent.mimeType === 'video/mp4'
+          ? firstBytes.subarray(4, 8).toString('latin1') === 'ftyp'
+          : firstBytes.subarray(0, 3).toString('latin1') === 'ID3' ||
+            (firstBytes.length >= 2 && firstBytes[0] === 0xff && (firstBytes[1] & 0xe0) === 0xe0);
+    if (!looksValid) {
+      await storage.delete(intent.pathname).catch(() => undefined);
+      throw badRequest('Uploaded content does not match the declared file type');
+    }
+
+    // Idempotent: a retried finalization returns the existing asset.
+    const existing = await prisma.fileAsset.findUnique({ where: { storedName: intent.pathname } });
+    if (existing) {
+      res.json({ file: publicFile(existing) });
+      return;
+    }
+    const originalName = safeFileName(String(req.body?.originalName ?? 'upload'), 'upload');
+    const { asset, created } = await finalizeBlobUpload(
+      {
+        findByStoredName: (storedName) => prisma.fileAsset.findUnique({ where: { storedName } }),
+        create: (data) => prisma.fileAsset.create({ data: { ...data, storageProvider: 'vercel_blob' } }),
+      },
+      {
+        storedName: intent.pathname,
+        mimeType: intent.mimeType,
+        sizeBytes: info.size,
+        originalName,
+        userId: req.user!.id,
+      },
+    );
+    res.status(created ? 201 : 200).json({ file: publicFile(asset) });
   }),
 );

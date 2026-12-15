@@ -50,6 +50,26 @@ test('R2 production fails closed when DEMO_MODE is not explicitly false', () => 
   assert.match(result.stderr, /DEMO_MODE="false" is required in production/);
 });
 
+test('R2 the staging database name cannot override DEMO_MODE=false', () => {
+  // Regression: the code used to force demoMode=true whenever DATABASE_URL
+  // pointed at samuel_academy_staging, silently ignoring the explicit setting.
+  const result = loadConfig({
+    DEMO_MODE: 'false',
+    DATABASE_URL: 'postgresql://u:p@127.0.0.1:5432/samuel_academy_staging?schema=public',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).demoMode, false);
+});
+
+test('R2 the staging database name cannot bypass the production demo guard', () => {
+  const result = loadConfig({
+    DEMO_MODE: 'true',
+    DATABASE_URL: 'postgresql://u:p@127.0.0.1:5432/samuel_academy_staging?schema=public',
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /DEMO_MODE="false" is required in production/);
+});
+
 test('R2 production fails closed when admin credentials are missing', () => {
   const result = loadConfig({ DEMO_MODE: 'false', ADMIN_EMAIL: '', ADMIN_PASSWORD: '' });
   assert.equal(result.status, 1);

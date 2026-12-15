@@ -86,7 +86,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   if (!response.ok) {
-    const error = (payload as { error?: { message?: string; code?: string } })?.error;
+    const error = (payload as { error?: { message?: string; code?: string; details?: Array<{ field?: string; message?: string }> } })?.error;
     let message = error?.message;
     if (!message) {
       if (response.status === 413) {
@@ -98,6 +98,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       } else {
         message = 'حدث خطأ، حاول مرة أخرى.';
       }
+    }
+    // Surface the API's per-field validation issues instead of a bare
+    // "invalid data" so the user knows what to fix.
+    const details = error?.details;
+    if (details?.length) {
+      const extra = details.map((detail) => detail.message).filter(Boolean).slice(0, 3).join('، ');
+      if (extra) message = `${message}: ${extra}`;
     }
     if (response.status === 401) unauthorizedHandler?.(message);
     throw new ApiError(response.status, message, error?.code ?? 'UNKNOWN', payload);

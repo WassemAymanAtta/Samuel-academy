@@ -15,7 +15,7 @@ interface DashboardData {
   }>;
   continueLearning: Array<{ courseId: string; courseTitle: string; lesson: { id: string; title: string; unitTitle: string } }>;
   purchases: Array<{ id: string; productName: string; type: string; grantedAt: string; expiresAt: string | null; permanent: boolean }>;
-  recentAttempts: Array<{ id: string; examTitle: string; courseTitle: string; score: number; maxScore: number; percent: number; passed: boolean; submittedAt: string }>;
+  recentAttempts: Array<{ id: string; examTitle: string; courseTitle: string; score?: number; maxScore?: number; percent?: number; passed?: boolean; submittedAt: string }>;
   pendingPayments: Array<{ id: string; productName: string; amountCents: number; method: string; reference: string; status: string; createdAt: string }>;
   stats: { courses: number; completedLessons: number; averageProgress: number; examsTaken: number };
 }
@@ -121,8 +121,14 @@ export default function StudentDashboard() {
                     <p className="text-xs text-muted">{formatDate(attempt.submittedAt)}</p>
                   </div>
                   <div className="text-left">
-                    <p className={`text-sm font-extrabold ${attempt.passed ? 'text-teal-dark' : 'text-rose-600'}`}>{attempt.percent}%</p>
-                    <p className="code-ltr text-[10px] text-muted">{attempt.score}/{attempt.maxScore}</p>
+                    {attempt.percent !== undefined ? (
+                      <>
+                        <p className={`text-sm font-extrabold ${attempt.passed ? 'text-teal-dark' : 'text-rose-600'}`}>{attempt.percent}%</p>
+                        <p className="code-ltr text-[10px] text-muted">{attempt.score}/{attempt.maxScore}</p>
+                      </>
+                    ) : (
+                      <p className="text-xs font-bold text-muted">{t('student.notAvailable')}</p>
+                    )}
                   </div>
                 </div>
               ))}

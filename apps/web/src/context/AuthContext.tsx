@@ -90,7 +90,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await api.post('/api/auth/register', input);
       },
       logout: async () => {
-        await api.post('/api/auth/logout').catch(() => undefined);
+        // Always clear local state, but never hide a failed server-side logout:
+        // the token would otherwise stay valid until it expires.
+        try {
+          await api.post('/api/auth/logout');
+        } catch (error) {
+          console.warn('Server logout failed; the local session was cleared anyway.', error);
+        }
         queryClient.clear();
         setAuthToken(null);
         setUser(null);
@@ -120,7 +126,13 @@ export function useAuth() {
 }
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
+  if (error instanceof ApiError) {
+    // Surface the first field-level validation message (Zod details are Arabic)
+    // instead of the generic "بيانات غير صالحة".
+    const details = (error.body as { error?: { details?: Array<{ message?: string }> } } | undefined)?.error?.details;
+    const first = Array.isArray(details) ? details.find((detail) => detail?.message)?.message : undefined;
+    return first ? `${error.message}: ${first}` : error.message;
+  }
   if (typeof window !== 'undefined' && window.localStorage.getItem('sa_lang') === 'en') {
     return 'An unexpected error occurred';
   }

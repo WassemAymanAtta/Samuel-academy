@@ -376,7 +376,8 @@ export default function Content() {
 
             {editing.kind === 'lessons' && (
               <div className="rounded-xl border border-slate-200 bg-canvas p-4">
-                <p className="mb-3 text-sm font-extrabold text-navy">{t('admin.content.mediaSource')}</p>
+                <p className="mb-1 text-sm font-extrabold text-navy">{t('admin.content.mediaSource')}</p>
+                <p className="mb-3 text-xs font-bold text-amber-700">{t('admin.content.lessonSourceRequired')}</p>
                 <div className="mb-4 flex flex-wrap gap-4 text-xs font-bold text-slate-600">
                   <label className="flex items-center gap-1.5"><input type="radio" name="mediaMode" checked={(editing.form.mediaMode as MediaMode) === 'none'} onChange={() => patchForm({ mediaMode: 'none', videoUrl: null, mediaFileId: null, mediaFileName: '', mediaFileSize: 0, mediaFileType: '' })} /> {t('admin.content.noVideo')}</label>
                   <label className="flex items-center gap-1.5"><input type="radio" name="mediaMode" checked={(editing.form.mediaMode as MediaMode) === 'url'} onChange={() => patchForm({ mediaMode: 'url', mediaFileId: null, mediaFileName: '', mediaFileSize: 0, mediaFileType: '' })} /> {t('admin.content.externalLink')}</label>

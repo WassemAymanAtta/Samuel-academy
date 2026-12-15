@@ -60,13 +60,26 @@ test('R1 no web source file embeds the separate API origin or Railway', () => {
   }
 });
 
-test('R2 demo credential quick-fill is rendered only when demoMode is true (owner-approved temporary testing)', () => {
-  const login = read('apps/web/src/pages/Login.tsx');
-  assert.match(login, /config\.data\?\.demoMode === true/);
-  assert.match(login, /showDemoAccounts/);
-  const landing = read('apps/web/src/pages/Landing.tsx');
-  assert.match(landing, /config\.data\?\.demoMode === true/);
-  assert.match(landing, /showDemoAccounts/);
+test('R2 no web source file renders or embeds demo credentials', () => {
+  for (const file of walk(path.join(webRoot, 'src'))) {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.equal(text.includes('samuelacademy.com'), false, `${file} embeds a demo account email`);
+    assert.equal(/@12345/.test(text), false, `${file} embeds a demo account password`);
+    assert.equal(text.includes('demoAccounts'), false, `${file} references demo quick-fill accounts`);
+  }
+});
+
+test('R2 the built frontend bundle contains no demo credentials', (t) => {
+  const dist = path.join(webRoot, 'dist');
+  if (!fs.existsSync(dist)) {
+    t.skip('apps/web/dist is not built in this workspace');
+    return;
+  }
+  for (const file of walk(dist).filter((entry) => /\.(js|css|html)$/.test(entry))) {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.equal(text.includes('samuelacademy.com'), false, `${file} embeds a demo account email`);
+    assert.equal(/Student@12345|Admin@12345/.test(text), false, `${file} embeds a demo account password`);
+  }
 });
 
 test('R2 the public config route never returns admin credentials', () => {
@@ -86,4 +99,9 @@ test('R2 the login route refuses published demo credentials when demo mode is of
 test('R5 the app applies the configured trust proxy value', () => {
   const app = read('apps/api/src/app.ts');
   assert.match(app, /app\.set\('trust proxy', config\.trustProxy\)/);
+});
+
+test('the app does not advertise the framework in X-Powered-By', () => {
+  const app = read('apps/api/src/app.ts');
+  assert.match(app, /app\.disable\('x-powered-by'\)/);
 });

@@ -5,9 +5,9 @@ function isConfigured(): boolean {
   return Boolean(config.mail.host && config.mail.user && config.mail.pass && config.mail.from);
 }
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
-function getTransporter(): nodemailer.Transporter | null {
+function getTransporter(): ReturnType<typeof nodemailer.createTransport> | null {
   if (!isConfigured()) return null;
   if (!transporter) {
     transporter = nodemailer.createTransport({

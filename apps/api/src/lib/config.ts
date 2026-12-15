@@ -40,6 +40,24 @@ if (!Number.isInteger(maxMediaBytes) || maxMediaBytes < 1024) {
   throw new Error('MAX_MEDIA_BYTES must be an integer of at least 1024 bytes');
 }
 
+// Private file storage for NEW uploads (see docs/VERCEL_BLOB_STORAGE.md).
+// "local" keeps the existing disk behaviour; "vercel_blob" stores new files in
+// the private Vercel Blob store. Existing local files stay readable either way.
+const rawStorageProvider = (process.env.STORAGE_PROVIDER ?? 'local').trim().toLowerCase();
+if (rawStorageProvider !== 'local' && rawStorageProvider !== 'vercel_blob') {
+  throw new Error('STORAGE_PROVIDER must be "local" or "vercel_blob"');
+}
+const storageProvider = rawStorageProvider as 'local' | 'vercel_blob';
+if (
+  storageProvider === 'vercel_blob' &&
+  !(process.env.BLOB_READ_WRITE_TOKEN ?? '').trim() &&
+  !(process.env.VERCEL_OIDC_TOKEN ?? '').trim()
+) {
+  throw new Error(
+    'BLOB_READ_WRITE_TOKEN (or VERCEL_OIDC_TOKEN with BLOB_STORE_ID) is required when STORAGE_PROVIDER=vercel_blob',
+  );
+}
+
 const jwtSecret = required('JWT_SECRET');
 const isProduction = process.env.NODE_ENV === 'production';
 const jwtMinimum = isProduction ? 32 : 16;
@@ -73,39 +91,52 @@ function databaseName(url: string): string {
   }
 }
 const currentDatabase = databaseName(process.env.DATABASE_URL ?? '');
-const isStagingDatabase = currentDatabase === 'samuel_academy_staging';
 
-// Device-bound sessions stay ON for every database except the isolated Staging
-// one. Production keeps the protection automatically; Staging can also opt out
-// explicitly with SESSION_BINDING_ENABLED=false.
-const sessionBindingEnabled = process.env.SESSION_BINDING_ENABLED
-  ? process.env.SESSION_BINDING_ENABLED !== 'false'
-  : !isStagingDatabase;
+// Device-bound sessions stay ON by default and can only be switched off by
+// explicit configuration. Production always enforces them: a database name is
+// never an authorization signal, so no database can silently disable binding.
+const rawSessionBinding = (process.env.SESSION_BINDING_ENABLED ?? '').trim().toLowerCase();
+let sessionBindingEnabled: boolean;
+if (rawSessionBinding === '' || rawSessionBinding === 'true') {
+  sessionBindingEnabled = true;
+} else if (rawSessionBinding === 'false') {
+  sessionBindingEnabled = false;
+} else {
+  throw new Error('SESSION_BINDING_ENABLED must be "true" or "false"');
+}
+if (isProduction && !sessionBindingEnabled) {
+  throw new Error('SESSION_BINDING_ENABLED=false is not allowed in production; device binding must stay enabled');
+}
 
-// DEMO_MODE is forbidden in production. The isolated Staging database enables
-// demo logins automatically and cannot be turned back into a production target
-// by a stray environment variable; a real production database never gets demo
-// logins, regardless of any staging-related flag.
-const stagingDemoOverride = isStagingDatabase;
-const demoMode = isStagingDatabase || process.env.DEMO_MODE !== 'false';
-if (isProduction && demoMode && !stagingDemoOverride) {
+// DEMO_MODE is explicit configuration only. The database name must never turn
+// demo logins on (or off): previous code forced demo mode whenever DATABASE_URL
+// pointed at the staging database, which silently overrode DEMO_MODE=false.
+const rawDemoMode = (process.env.DEMO_MODE ?? '').trim().toLowerCase();
+let demoMode: boolean;
+if (rawDemoMode === '') {
+  // Missing configuration fails safely: production requires an explicit
+  // DEMO_MODE=false, while local development keeps the demo workflow.
+  if (isProduction) {
+    throw new Error('DEMO_MODE="false" is required in production so demo logins are never exposed');
+  }
+  demoMode = true;
+} else if (rawDemoMode === 'true') {
+  demoMode = true;
+} else if (rawDemoMode === 'false') {
+  demoMode = false;
+} else {
+  throw new Error('DEMO_MODE must be "true" or "false"');
+}
+if (isProduction && demoMode) {
   throw new Error('DEMO_MODE="false" is required in production so demo logins are never exposed');
 }
 
 // Production may only ever boot against a real production database. The demo
-// databases are refused outright. The isolated staging database is allowed
-// because this Vercel "production" slot is used for the staging deployment
-// (owner-confirmed: demo must remain enabled on staging links).
+// databases are refused outright: the database identity is a safety check here,
+// never a way to relax demo-mode or device-binding requirements.
 const demoDatabases = new Set(['samuel_academy', 'samuel_academy_test']);
 if (isProduction && demoDatabases.has(currentDatabase)) {
   throw new Error('Refusing to start in production against a demo database; set DATABASE_URL to the production database');
-}
-
-// Device binding is a security control. For a real production database it must
-// stay enabled. The isolated staging database is allowed to run with device
-// binding off (owner-approved staging/demo deployment).
-if (isProduction && !sessionBindingEnabled && !isStagingDatabase) {
-  throw new Error('SESSION_BINDING_ENABLED=false is not allowed in production; device binding must stay enabled');
 }
 
 // Demo data keeps the well-known credentials for the trial. Production must
@@ -166,7 +197,6 @@ export const config = {
   isProduction,
   demoMode,
   sessionBindingEnabled,
-  stagingDemoOverride,
   trustProxy,
   admin: { email: adminEmail, password: adminPassword },
   paymentDetails,
@@ -179,6 +209,7 @@ export const config = {
   // of their own account after a week of inactivity.
   deviceCookieMaxAge: 365 * 24 * 60 * 60 * 1000,
   uploadDir,
+  storageProvider,
   maxUploadBytes,
   maxMediaBytes,
   ai: { apiKey: aiApiKey, baseUrl: aiBaseUrl, model: aiModel },

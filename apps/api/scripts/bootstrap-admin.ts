@@ -16,11 +16,10 @@ function currentDatabase(): string {
 
 async function main() {
   const isLocalDemoDatabase = ['samuel_academy', 'samuel_academy_test'].includes(currentDatabase());
-  const isStagingDemo = config.stagingDemoOverride;
-  if (config.demoMode && !isLocalDemoDatabase && !isStagingDemo) {
+  if (config.demoMode && !isLocalDemoDatabase) {
     throw new Error('Demo mode may only bootstrap the admin account on a demo database.');
   }
-  if (!config.demoMode && (isLocalDemoDatabase || isStagingDemo)) {
+  if (!config.demoMode && isLocalDemoDatabase) {
     throw new Error('Refusing to bootstrap the production admin on a demo database; set DATABASE_URL first.');
   }
 

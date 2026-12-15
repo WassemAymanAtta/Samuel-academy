@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardList, FileUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ApiError, api, queryKeys } from '../../lib/api';
@@ -25,6 +25,28 @@ interface QuestionForm { examId: string; type: string; prompt: string; explanati
 const blankExam: ExamForm = { unitId: '', lessonId: '', title: '', description: '', passingScore: 60, timeLimitMinutes: 20, maxAttempts: 0, isPublished: true };
 const blankQuestion = (examId: string): QuestionForm => ({ examId, type: 'MCQ', prompt: '', explanation: '', expectedAnswer: '', points: 1, sortOrder: 0, options: [{ text: '', isCorrect: true, sortOrder: 1 }, { text: '', isCorrect: false, sortOrder: 2 }] });
 
+// Unsaved modal forms survive a forced session expiry (drafts live in this tab
+// only and are cleared on cancel or successful save).
+const QUESTION_DRAFT_KEY = 'sa-draft-question';
+const EXAM_DRAFT_KEY = 'sa-draft-exam';
+
+function readDraft<T>(key: string): T | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(key: string, value: unknown) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Best effort: quota or private-mode errors must never break the form.
+  }
+}
+
 export default function Exams() {
   const { t } = useI18n();
   const queryClient = useQueryClient();
@@ -36,6 +58,7 @@ export default function Exams() {
   const [importFile, setImportFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [examFile, setExamFile] = useState<File | null>(null);
+  const [draftNotice, setDraftNotice] = useState(false);
 
   const typeLabels: Record<string, string> = {
     MCQ: t('admin.exams.type.MCQ'),
@@ -60,6 +83,14 @@ export default function Exams() {
     if (selectedId) queryClient.invalidateQueries({ queryKey: ['admin-exam', selectedId] });
   };
 
+  useEffect(() => {
+    if (examForm && !examForm.id) writeDraft(EXAM_DRAFT_KEY, examForm.form);
+  }, [examForm]);
+
+  useEffect(() => {
+    if (questionForm && !questionForm.id) writeDraft(QUESTION_DRAFT_KEY, questionForm.form);
+  }, [questionForm]);
+
   const saveExam = useMutation({
     mutationFn: ({ form, id }: { form: ExamForm; id?: string; file?: File | null }) => {
       const payload = {
@@ -76,6 +107,7 @@ export default function Exams() {
     },
     onSuccess: (data, variables) => {
       invalidate();
+      sessionStorage.removeItem(EXAM_DRAFT_KEY);
       setExamForm(null);
       setError('');
       const createdId = data?.exam?.id;
@@ -90,9 +122,14 @@ export default function Exams() {
   });
 
   const saveQuestion = useMutation({
-    mutationFn: ({ form, id }: { form: QuestionForm; id?: string }) =>
-      id ? api.put(`/api/admin/questions/${id}`, form) : api.post('/api/admin/questions', form),
-    onSuccess: () => { invalidate(); setQuestionForm(null); setError(''); },
+    mutationFn: ({ form, id }: { form: QuestionForm; id?: string }) => {
+      // SHORT_ANSWER has no options. The modal keeps the hidden default blank
+      // options in state, and the API rejects option text that is empty, so
+      // strip them before sending.
+      const payload = form.type === 'SHORT_ANSWER' ? { ...form, options: [] } : form;
+      return id ? api.put(`/api/admin/questions/${id}`, payload) : api.post('/api/admin/questions', payload);
+    },
+    onSuccess: () => { invalidate(); sessionStorage.removeItem(QUESTION_DRAFT_KEY); setQuestionForm(null); setError(''); },
     onError: (err) => setError(err instanceof ApiError ? err.message : t('admin.exams.questionSaveError')),
   });
 
@@ -106,6 +143,8 @@ export default function Exams() {
     setError('');
     setImportFile(null);
     setExamFile(null);
+    const draft = exam ? null : readDraft<ExamForm>(EXAM_DRAFT_KEY);
+    setDraftNotice(!!draft);
     setExamForm({
       id: exam?.id,
       form: exam ? {
@@ -114,21 +153,34 @@ export default function Exams() {
         title: exam.title, description: exam.description ?? '', passingScore: exam.passingScore,
         timeLimitMinutes: exam.timeLimitMinutes ?? 20, maxAttempts: exam.maxAttempts ?? 0,
         isPublished: exam.isPublished,
-      } : { ...blankExam, unitId: units[0]?.id ?? '' },
+      } : draft ?? { ...blankExam },
     });
+  }
+
+  function closeExam() {
+    sessionStorage.removeItem(EXAM_DRAFT_KEY);
+    setExamForm(null);
   }
 
   function openQuestion(question?: Question) {
     if (!selectedId) return;
     setError('');
+    const draft = question ? null : readDraft<QuestionForm>(QUESTION_DRAFT_KEY);
+    const usableDraft = draft && draft.examId === selectedId ? draft : null;
+    setDraftNotice(!!usableDraft);
     setQuestionForm({
       id: question?.id,
       form: question ? {
         examId: selectedId, type: question.type, prompt: question.prompt, explanation: question.explanation ?? '',
         expectedAnswer: question.expectedAnswer ?? '', points: question.points, sortOrder: question.sortOrder,
         options: question.options.length ? question.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect, sortOrder: o.sortOrder })) : blankQuestion(selectedId).options,
-      } : blankQuestion(selectedId),
+      } : usableDraft ?? blankQuestion(selectedId),
     });
+  }
+
+  function closeQuestion() {
+    sessionStorage.removeItem(QUESTION_DRAFT_KEY);
+    setQuestionForm(null);
   }
 
   if (exams.isLoading) return <Spinner />;
@@ -210,9 +262,10 @@ export default function Exams() {
         </section>
       </div>
 
-      <Modal open={!!examForm} onClose={() => setExamForm(null)} title={examForm?.id ? t('admin.exams.editExam') : t('admin.exams.createExam')}>
+      <Modal open={!!examForm} onClose={closeExam} title={examForm?.id ? t('admin.exams.editExam') : t('admin.exams.createExam')}>
         {examForm && (
           <form onSubmit={(event) => { event.preventDefault(); saveExam.mutate({ ...examForm, file: examFile }); }} className="space-y-4">
+            {draftNotice && <p className="rounded-lg bg-gold-light px-3 py-2 text-xs font-bold text-amber-900">{t('admin.exams.draftRestored')}</p>}
             <Field label={t('admin.exams.examTitle')}><TextInput required value={examForm.form.title} onChange={(e) => setExamForm({ ...examForm, form: { ...examForm.form, title: e.target.value } })} /></Field>
             <Field label={t('admin.exams.examDescription')}><TextArea rows={2} value={examForm.form.description} onChange={(e) => setExamForm({ ...examForm, form: { ...examForm.form, description: e.target.value } })} /></Field>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -240,7 +293,7 @@ export default function Exams() {
                 )}
               </Field>
             )}
-            <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setExamForm(null)}>{t('common.cancel')}</Button><Button loading={saveExam.isPending}>{t('common.save')}</Button></div>
+            <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={closeExam}>{t('common.cancel')}</Button><Button loading={saveExam.isPending}>{t('common.save')}</Button></div>
           </form>
         )}
       </Modal>
@@ -258,11 +311,32 @@ export default function Exams() {
         />
       )}
 
-      <Modal open={!!questionForm} onClose={() => setQuestionForm(null)} title={`${questionForm?.id ? t('admin.exams.editQuestion') : t('admin.exams.addQuestionTitle')} ${t('admin.exams.questionWord')}`} wide>
+      <Modal open={!!questionForm} onClose={closeQuestion} title={`${questionForm?.id ? t('admin.exams.editQuestion') : t('admin.exams.addQuestionTitle')} ${t('admin.exams.questionWord')}`} wide>
         {questionForm && (
           <form onSubmit={(event) => { event.preventDefault(); saveQuestion.mutate(questionForm); }} className="space-y-4">
+            {draftNotice && <p className="rounded-lg bg-gold-light px-3 py-2 text-xs font-bold text-amber-900">{t('admin.exams.draftRestored')}</p>}
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t('admin.exams.questionType')}><Select value={questionForm.form.type} onChange={(e) => setQuestionForm({ ...questionForm, form: { ...questionForm.form, type: e.target.value } })}>{Object.entries(typeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</Select></Field>
+              <Field label={t('admin.exams.questionType')}>
+                <Select
+                  value={questionForm.form.type}
+                  onChange={(e) => {
+                    const type = e.target.value;
+                    // Keep the option editor in sync with the type so hidden
+                    // blank options are never submitted, and true/false always
+                    // carries its fixed pair.
+                    const options = type === 'SHORT_ANSWER'
+                      ? []
+                      : type === 'TRUE_FALSE'
+                        ? [{ text: 'صح', isCorrect: true, sortOrder: 1 }, { text: 'خطأ', isCorrect: false, sortOrder: 2 }]
+                        : questionForm.form.options.length
+                          ? questionForm.form.options
+                          : blankQuestion(questionForm.form.examId).options;
+                    setQuestionForm({ ...questionForm, form: { ...questionForm.form, type, options } });
+                  }}
+                >
+                  {Object.entries(typeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </Select>
+              </Field>
               <Field label={t('admin.exams.questionPoints')}><TextInput type="number" min={1} max={20} value={questionForm.form.points} onChange={(e) => setQuestionForm({ ...questionForm, form: { ...questionForm.form, points: Number(e.target.value) } })} /></Field>
             </div>
             <Field label={t('admin.exams.questionPrompt')}><TextArea rows={2} required value={questionForm.form.prompt} onChange={(e) => setQuestionForm({ ...questionForm, form: { ...questionForm.form, prompt: e.target.value } })} /></Field>
@@ -270,6 +344,25 @@ export default function Exams() {
 
             {questionForm.form.type === 'SHORT_ANSWER' ? (
               <Field label={t('admin.exams.expectedAnswer')} hint={t('admin.exams.expectedAnswerHint')}><TextInput value={questionForm.form.expectedAnswer} onChange={(e) => setQuestionForm({ ...questionForm, form: { ...questionForm.form, expectedAnswer: e.target.value } })} /></Field>
+            ) : questionForm.form.type === 'TRUE_FALSE' ? (
+              <div>
+                <label className="mb-2 block">{t('admin.exams.options')}</label>
+                <div className="space-y-2">
+                  {questionForm.form.options.map((option, index) => (
+                    <label key={index} className="flex items-center gap-2 text-sm font-bold text-slate-700">
+                      <input
+                        type="radio"
+                        name="true-false-correct"
+                        className="h-4 w-4 accent-teal"
+                        checked={option.isCorrect}
+                        onChange={() => setQuestionForm({ ...questionForm, form: { ...questionForm.form, options: questionForm.form.options.map((o, i) => ({ ...o, isCorrect: i === index })) } })}
+                      />
+                      {option.text || (index === 0 ? 'صح' : 'خطأ')}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1 text-xs text-muted">{t('admin.exams.trueFalseHint')}</p>
+              </div>
             ) : (
               <div>
                 <div className="mb-2 flex items-center justify-between"><label className="mb-0">{t('admin.exams.options')}</label><Button type="button" size="sm" variant="ghost" onClick={() => setQuestionForm({ ...questionForm, form: { ...questionForm.form, options: [...questionForm.form.options, { text: '', isCorrect: false, sortOrder: questionForm.form.options.length + 1 }] } })}><Plus className="h-3.5 w-3.5" /> {t('admin.exams.option')}</Button></div>
@@ -286,7 +379,7 @@ export default function Exams() {
               </div>
             )}
             <Field label={t('admin.exams.explanation')}><TextArea rows={2} value={questionForm.form.explanation} onChange={(e) => setQuestionForm({ ...questionForm, form: { ...questionForm.form, explanation: e.target.value } })} /></Field>
-            <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setQuestionForm(null)}>{t('common.cancel')}</Button><Button loading={saveQuestion.isPending}>{t('admin.exams.saveQuestion')}</Button></div>
+            <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={closeQuestion}>{t('common.cancel')}</Button><Button loading={saveQuestion.isPending}>{t('admin.exams.saveQuestion')}</Button></div>
           </form>
         )}
       </Modal>

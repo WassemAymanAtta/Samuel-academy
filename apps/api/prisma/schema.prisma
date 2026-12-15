@@ -75,6 +75,8 @@ model FileAsset {
   sizeBytes     Int
   uploadedById  String?
   createdAt     DateTime @default(now())
+  storageProvider String @default("local")
+  checksum        String?
   uploadedBy    User?    @relation("UploadedFiles", fields: [uploadedById], references: [id], onDelete: SetNull)
   pdfLessons    Lesson[] @relation("LessonPdfFile")
   mediaLessons  Lesson[] @relation("LessonMediaFile")

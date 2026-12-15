@@ -23,6 +23,8 @@ import { notificationRouter } from './routes/notifications';
 
 export function createApp() {
   const app = express();
+  // Don't advertise the framework: X-Powered-By is an unnecessary fingerprint.
+  app.disable('x-powered-by');
 
   // SEC10-01: honour TRUST_PROXY so that, when deployed behind a trusted reverse
   // proxy, req.ip (and therefore the rate-limit keys) is the real client address

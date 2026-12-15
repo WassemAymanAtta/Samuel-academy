@@ -85,13 +85,17 @@ export async function issueSession(req: Request, res: Response, user: User) {
   // Device binding is preserved for Production and can be disabled explicitly
   // on Staging while demo accounts are being tested.
   const deviceId = deviceIdFrom(req);
-  if (config.sessionBindingEnabled) {
+  // Admin accounts are exempt from single-device binding: there is no in-app
+  // way for an admin to unbind their own device, so binding would lock the
+  // administrator out for good after signing in from another browser.
+  const bindingApplies = config.sessionBindingEnabled && user.role !== 'ADMIN';
+  if (bindingApplies) {
     if (!deviceId) throw unauthorized('تعذّر تحديد الجهاز، حاول مرة أخرى');
     if (user.sessionDeviceId && user.sessionDeviceId !== deviceId) {
       throw forbidden('هذا الحساب مسجل الدخول من جهاز آخر. سجّل الخروج من الجهاز الأول أو تواصل مع الإدارة');
     }
   }
-  const boundDeviceId = config.sessionBindingEnabled ? deviceId! : null;
+  const boundDeviceId = bindingApplies ? deviceId! : null;
 
   // Bump the server-side counter first, then mint a token for that version/device.
   // A fresh login still invalidates the previous token, even when binding is off.

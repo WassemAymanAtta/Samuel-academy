@@ -1,7 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import {
+  AppError,
   asyncHandler,
   badRequest,
   forbidden,
@@ -13,6 +12,8 @@ import { FILE_TOKEN_QUERY, signFileToken, verifyFileToken } from '../lib/fileTok
 import { prisma } from '../lib/prisma';
 import { config } from '../lib/config';
 import { activeGrants, subscriptionAllows } from '../services/access';
+import { getStorage, sliceReadable } from '../lib/storage';
+import { parseRange } from '../lib/httpRange';
 
 export const fileRouter = Router();
 
@@ -48,6 +49,8 @@ fileRouter.get(
   asyncHandler(async (req, res) => {
     const file = await prisma.fileAsset.findUnique({ where: { id: req.params.id }, select: { id: true } });
     if (!file) throw notFound('الملف غير موجود');
+    // Defense in depth: do not sign a token for a file the caller cannot read.
+    await authorizeFile(req, file.id);
     const token = signFileToken(file.id, req.user!);
     res.json({
       token,
@@ -128,15 +131,9 @@ fileRouter.get(
 
     await authorizeFile(req, file.id);
 
-    const fullPath = path.resolve(config.uploadDir, file.storedName);
-    if (!fullPath.startsWith(`${config.uploadDir}${path.sep}`)) throw forbidden('مسار الملف غير صالح');
-
-    let bytes: Buffer;
-    try {
-      bytes = await fs.readFile(fullPath);
-    } catch {
-      throw notFound('الملف غير موجود على الخادم');
-    }
+    const storage = getStorage();
+    const info = await storage.head(file.storedName);
+    if (!info) throw notFound('File not found on storage.');
 
     const mimeType = file.mimeType === 'audio/mpeg' || file.mimeType === 'video/mp4' ? file.mimeType : 'application/pdf';
     res.setHeader('Content-Type', mimeType);
@@ -147,21 +144,26 @@ fileRouter.get(
     res.setHeader('Referrer-Policy', 'no-referrer');
 
     // Browsers request byte ranges when seeking inside an MP4/MP3.
-    const range = req.header('range');
-    if (range) {
-      const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
-      if (!match) throw badRequest('نطاق البايتات غير صالح');
-      const start = match[1] ? Number(match[1]) : 0;
-      const end = match[2] ? Number(match[2]) : bytes.length - 1;
-      if (!Number.isInteger(start) || !Number.isInteger(end) || start > end || start >= bytes.length) {
-        throw badRequest('نطاق البايتات غير صالح');
-      }
-      const last = Math.min(end, bytes.length - 1);
-      res.setHeader('Content-Range', `bytes ${start}-${last}/${bytes.length}`);
-      res.status(206).send(bytes.subarray(start, last + 1));
+    const parsedRange = parseRange(req.header('range'), info.size);
+    if (parsedRange.kind === 'invalid') throw badRequest('Invalid range header');
+    if (parsedRange.kind === 'unsatisfiable') {
+      res.setHeader('Content-Range', `bytes */${info.size}`);
+      throw new AppError(416, 'Range not satisfiable', 'RANGE_NOT_SATISFIABLE');
+    }
+    if (parsedRange.kind === 'range') {
+      const { start, end } = parsedRange;
+      const read = await storage.get(file.storedName);
+      if (!read) throw notFound('File not found on storage.');
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${info.size}`);
+      res.setHeader('Content-Length', String(end - start + 1));
+      res.status(206);
+      sliceReadable(read.stream, start, end).pipe(res);
       return;
     }
 
-    res.send(bytes);
+    const read = await storage.get(file.storedName);
+    if (!read) throw notFound('File not found on storage.');
+    res.setHeader('Content-Length', String(info.size));
+    read.stream.pipe(res);
   }),
 );

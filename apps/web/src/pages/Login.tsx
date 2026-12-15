@@ -1,32 +1,29 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { Alert, Button, Card, Field, TextInput } from '../components/ui';
 import { Reveal } from '../components/motion';
 import { errorMessage, useAuth } from '../context/AuthContext';
-import { usePublicConfig } from '../hooks/usePublicConfig';
 import { useI18n } from '../i18n';
-
-const demoAccounts = [
-  { labelKey: 'auth.demoStudent' as const, email: 'student@samuelacademy.com', password: 'Student@12345' },
-  { labelKey: 'auth.demoAdmin' as const, email: 'admin@samuelacademy.com', password: 'Admin@12345' },
-];
 
 export default function Login() {
   const { login, loginWithGoogle } = useAuth();
-  const config = usePublicConfig();
   const { t } = useI18n();
-  const showDemoAccounts = config.data?.demoMode === true;
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname;
+  // Protected passes `from` as a plain path string; only same-app paths are
+  // accepted so a crafted state cannot redirect off-site.
+  const fromState = (location.state as { from?: unknown } | null)?.from;
+  const from = typeof fromState === 'string' && fromState.startsWith('/') ? fromState : undefined;
+  const pending = searchParams.get('pending') === '1';
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -47,7 +44,7 @@ export default function Login() {
     setError('');
     try {
       const result = await loginWithGoogle(idToken) as any;
-      if (result?.pending) { navigate('/login?pending=1', { replace: true }); return; }
+      if (result?.pending) { navigate('/login?pending=1', { replace: true, state: location.state }); return; }
       const role = result?.role ?? result?.user?.role;
       navigate(from ?? (role === 'ADMIN' ? '/admin' : '/app'), { replace: true });
     } catch (err) {
@@ -65,29 +62,9 @@ export default function Login() {
           <p className="text-sm font-bold uppercase tracking-widest text-gold">Samuel Academy</p>
           <h1 className="mt-3 text-5xl font-extrabold leading-tight">{t('auth.welcomeBack')}</h1>
           <p className="mt-4 max-w-md text-base leading-relaxed text-slate-300">{t('auth.loginSubtitle')}</p>
-          {showDemoAccounts ? (
-            <div className="mt-10 space-y-3 rounded-3xl border border-white/10 bg-white/5 p-5">
-              <p className="text-xs font-bold uppercase tracking-widest text-gold/90">{t('auth.demoQuickFill')}</p>
-              {demoAccounts.map((account) => (
-                <button
-                  key={account.email}
-                  type="button"
-                  onClick={() => { setEmail(account.email); setPassword(account.password); setError(''); }}
-                  className="flex w-full items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-right transition hover:border-gold/40 hover:bg-white/10"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-teal-100">{t(account.labelKey)} ? DEMO</p>
-                    <p className="code-ltr mt-1 text-left text-[11px] text-slate-300">{account.email}</p>
-                  </div>
-                  <span className="rounded-lg bg-gold-light px-2.5 py-1 text-[10px] font-extrabold text-amber-800">DEMO</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="mt-10 rounded-3xl border border-white/10 bg-white/5 p-5 text-sm leading-relaxed text-slate-200">
-              <p className="font-bold text-white">{t('auth.pendingNotice')}</p>
-            </div>
-          )}
+          <div className="mt-10 rounded-3xl border border-white/10 bg-white/5 p-5 text-sm leading-relaxed text-slate-200">
+            <p className="font-bold text-white">{t('auth.pendingNotice')}</p>
+          </div>
         </Reveal>
 
         <Reveal delay={0.08} className="mx-auto w-full max-w-md">
@@ -97,6 +74,7 @@ export default function Login() {
           <p className="mt-1 text-sm text-muted">{t('auth.loginSubtitle')}</p>
 
           {error && <div className="mt-4"><Alert kind="error">{error}</Alert></div>}
+          {pending && !error && <div className="mt-4"><Alert kind="info">{t('auth.pendingNotice')}</Alert></div>}
 
           <form onSubmit={onSubmit} className="mt-6 space-y-4">
             <Field label={t('common.email')}>
@@ -128,26 +106,6 @@ export default function Login() {
               onCredential={onGoogle}
             />
           </div>
-
-          {showDemoAccounts && (
-            <div className="mt-5 space-y-2 rounded-2xl border border-line bg-canvas p-3 lg:hidden">
-              <p className="px-1 text-[11px] font-extrabold text-navy">{t('auth.demoQuickFill')}</p>
-              {demoAccounts.map((account) => (
-                <button
-                  key={account.email}
-                  type="button"
-                  onClick={() => { setEmail(account.email); setPassword(account.password); setError(''); }}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2.5 text-right shadow-sm"
-                >
-                  <span className="min-w-0">
-                    <span className="block text-xs font-bold text-navy">{t(account.labelKey)}</span>
-                    <span className="code-ltr mt-0.5 block truncate text-left text-[10px] text-muted">{account.email}</span>
-                  </span>
-                  <span className="shrink-0 rounded-lg bg-teal-light px-2 py-1 text-[10px] font-extrabold text-teal-dark">{t('auth.fill')}</span>
-                </button>
-              ))}
-            </div>
-          )}
 
           <p className="mt-6 text-center text-sm text-muted">
             {t('auth.noAccount')}{' '}

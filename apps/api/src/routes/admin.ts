@@ -746,7 +746,10 @@ adminRouter.post(
 adminRouter.post(
   '/questions',
   asyncHandler(async (req, res) => {
-    const data = questionSchema.parse(req.body);
+    // SHORT_ANSWER has no options: drop any stale blank options the client may
+    // still send instead of failing validation on them.
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const data = questionSchema.parse({ ...body, options: body.type === 'SHORT_ANSWER' ? [] : body.options });
     const question = await prisma.question.create({
       data: {
         examId: data.examId,
@@ -783,7 +786,7 @@ adminRouter.put(
       options: existing.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect, sortOrder: o.sortOrder })),
       ...(req.body as Record<string, unknown>),
     };
-    const data = questionSchema.parse(merged);
+    const data = questionSchema.parse({ ...merged, options: merged.type === 'SHORT_ANSWER' ? [] : merged.options });
     const question = await prisma.$transaction(async (tx) => {
       await tx.answerOption.deleteMany({ where: { questionId: existing.id } });
       return tx.question.update({

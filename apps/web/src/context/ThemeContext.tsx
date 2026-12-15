@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Moon, Sun } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 type Theme = 'light' | 'dark';
 
@@ -47,14 +48,15 @@ export function useTheme() {
 
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const { theme, toggle } = useTheme();
+  const { t } = useI18n();
   const dark = theme === 'dark';
   return (
     <button
       type="button"
       onClick={toggle}
       className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface text-muted transition hover:border-teal hover:text-teal-dark ${className}`}
-      title={dark ? 'الوضع الفاتح' : 'الوضع الداكن'}
-      aria-label={dark ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن'}
+      title={dark ? t('common.themeLight') : t('common.themeDark')}
+      aria-label={dark ? t('common.themeToggleLight') : t('common.themeToggleDark')}
       aria-pressed={dark}
     >
       {dark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}

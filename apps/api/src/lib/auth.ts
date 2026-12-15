@@ -116,8 +116,10 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     // session checks still revoke that token even if the account is reactivated.
     if (user.status !== 'ACTIVE') throw accountStatusError(user.status);
     if (!sessionIsCurrent(payload, user)) throw sessionExpired();
+    // Admin accounts are exempt from device binding (see issueSession).
     if (
       config.sessionBindingEnabled &&
+      user.role !== 'ADMIN' &&
       user.sessionDeviceId &&
       deviceIdFrom(req) !== user.sessionDeviceId
     ) throw sessionExpired();
@@ -152,6 +154,7 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
           !payload.purpose &&
           sessionIsCurrent(payload, user) &&
           (!config.sessionBindingEnabled ||
+            user.role === 'ADMIN' ||
             !user.sessionDeviceId ||
             deviceIdFrom(req) === user.sessionDeviceId)
         ) {

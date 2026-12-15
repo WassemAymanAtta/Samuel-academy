@@ -7,20 +7,19 @@ import { Alert, Badge, Button, Card, Spinner } from '../../components/ui';
 import { useI18n } from '../../i18n';
 
 interface FileRef { id: string; originalName: string; mimeType: string; sizeBytes: number }
-interface ExamRef { id: string; title: string; published: boolean }
+interface UnitLessonRef { id: string; title: string }
 interface LessonResponse {
   lesson: {
-    id: string; title: string; description: string | null; videoUrl: string | null; pdfUrl: string | null; pdfTitle: string | null; orderIndex: number;
-    mediaFile: FileRef | null; pdfFile: FileRef | null; attachments: FileRef[];
-    unit: { title: string; course: { id: string; title: string }; lessons: Array<{ id: string; title: string }> };
-    exams: ExamRef[];
+    id: string; title: string; description: string | null; videoUrl: string | null; pdfUrl: string | null; pdfTitle: string | null;
+    mediaFile: FileRef | null; pdfFile: FileRef | null; attachments?: FileRef[];
+    unit: { id: string; title: string; course: { id: string; title: string } };
+    exams: Array<{ id: string; title: string; passingScore: number }>;
   };
   completed: boolean;
 }
 interface LockedLesson {
-  error: string;
-  locked: boolean;
-  lesson: { id: string; title: string; description: string | null; unit: { title: string; course: { id: string; title: string } } };
+  error: { code: string; message: string };
+  lesson: { id: string; title: string; description: string | null };
   suggestions: Array<{ id: string; name: string; type: string; priceCents: number }>;
 }
 
@@ -94,7 +93,9 @@ export default function LessonPage() {
   const [theater, setTheater] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({ queryKey: queryKeys.lesson(id!), queryFn: () => api.get<LessonResponse>(`/api/lessons/${id}`), enabled: !!id, retry: false });
+  const { data, isLoading, error } = useQuery({ queryKey: queryKeys.lesson(id!), queryFn: () => api.get<LessonResponse>(`/api/catalog/lessons/${id}`), enabled: !!id, retry: false });
+  const unitId = data?.lesson.unit.id;
+  const { data: unitData } = useQuery({ queryKey: ['unit-lessons', unitId], queryFn: () => api.get<{ lessons: UnitLessonRef[] }>(`/api/catalog/units/${unitId}`), enabled: !!unitId });
   const download = useMutation({
     mutationFn: async (file: FileRef) => { setDownloadingId(file.id); const res = await fetch(privateDownloadUrl(file.id), { credentials: 'include' }); if (!res.ok) throw new Error('download failed'); const blob = await res.blob(); const href = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = href; a.download = file.originalName; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(href); },
     onSuccess: () => setMessage(t('student.downloaded')),
@@ -104,11 +105,11 @@ export default function LessonPage() {
   useEffect(() => { setTheater(false); setMessage(''); }, [id]);
   useEffect(() => { if (!theater) return; const prev = document.body.style.overflow; const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTheater(false); }; document.body.style.overflow = 'hidden'; window.addEventListener('keydown', onKey); return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); }; }, [theater]);
 
-  const complete = useMutation({ mutationFn: () => api.post(`/api/lessons/${id}/complete`), onSuccess: () => { queryClient.invalidateQueries({ queryKey: queryKeys.lesson(id!) }); queryClient.invalidateQueries({ queryKey: queryKeys.course(data?.lesson.unit.course.id ?? '') }); queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }); } });
-  const undo = useMutation({ mutationFn: () => api.delete(`/api/lessons/${id}/complete`), onSuccess: () => { queryClient.invalidateQueries({ queryKey: queryKeys.lesson(id!) }); queryClient.invalidateQueries({ queryKey: queryKeys.course(data?.lesson.unit.course.id ?? '') }); queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }); } });
+  const complete = useMutation({ mutationFn: () => api.post(`/api/student/lessons/${id}/complete`), onSuccess: () => { queryClient.invalidateQueries({ queryKey: queryKeys.lesson(id!) }); queryClient.invalidateQueries({ queryKey: queryKeys.course(data?.lesson.unit.course.id ?? '') }); queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }); } });
+  const undo = useMutation({ mutationFn: () => api.delete(`/api/student/lessons/${id}/complete`), onSuccess: () => { queryClient.invalidateQueries({ queryKey: queryKeys.lesson(id!) }); queryClient.invalidateQueries({ queryKey: queryKeys.course(data?.lesson.unit.course.id ?? '') }); queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }); } });
 
   if (isLoading) return <Spinner />;
-  if (error instanceof ApiError && error.status === 403 && (error.body as LockedLesson | null)?.locked) {
+  if (error instanceof ApiError && error.status === 403 && (error.body as LockedLesson | null)?.error?.code === 'CONTENT_LOCKED') {
     const locked = error.body as LockedLesson;
     return (
       <div className="mx-auto max-w-2xl">
@@ -116,8 +117,7 @@ export default function LessonPage() {
         <Card className="p-8 text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gold-light text-gold"><Lock className="h-7 w-7" /></div>
           <h1 className="mt-5 text-xl font-extrabold text-navy">{locked.lesson.title}</h1>
-          <p className="mt-2 text-sm text-muted">{locked.lesson.unit.course.title} • {locked.lesson.unit.title}</p>
-          <p className="mt-3 text-sm text-muted">{locked.lesson.description ?? t('student.lessonLocked')}</p>
+          <p className="mt-3 text-sm text-muted">{locked.lesson.description ?? locked.error.message}</p>
           <div className="mt-7 rounded-2xl bg-canvas p-5 text-right">
             <h2 className="mb-3 text-sm font-extrabold text-navy">{t('student.availablePlans')}</h2>
             {locked.suggestions.length === 0 && <p className="text-sm text-muted">{t('student.noPlans')}</p>}
@@ -131,9 +131,10 @@ export default function LessonPage() {
   if (!data) return <div className="text-sm text-rose-600">{t('student.loadLessonError')}</div>;
 
   const { lesson } = data;
-  const index = lesson.unit.lessons.findIndex((l) => l.id === lesson.id);
-  const prev = lesson.unit.lessons[index - 1];
-  const next = lesson.unit.lessons[index + 1];
+  const unitLessons = unitData?.lessons ?? [];
+  const index = unitLessons.findIndex((l) => l.id === lesson.id);
+  const prev = index > 0 ? unitLessons[index - 1] : undefined;
+  const next = index >= 0 ? unitLessons[index + 1] : undefined;
   const pdfHref = lesson.pdfFile ? privateFileUrl(lesson.pdfFile.id) : isSafeHttpUrl(lesson.pdfUrl ?? '') ? lesson.pdfUrl! : null;
   const pdfDownloadHref = lesson.pdfFile ? privateDownloadUrl(lesson.pdfFile.id) : pdfHref;
   const pdfTitle = lesson.pdfTitle ?? lesson.pdfFile?.originalName ?? 'PDF';
@@ -184,7 +185,7 @@ export default function LessonPage() {
                 {pdfDownloadHref && <a href={pdfDownloadHref} download className="mt-3 flex items-center justify-center gap-2 text-xs font-extrabold text-teal-dark hover:underline"><Download className="h-3.5 w-3.5" /> {t('student.downloadFile')}</a>}
               </div>
             )}
-            {lesson.attachments.length > 0 ? <div className="mt-4 space-y-3">{lesson.attachments.map((file) => <AttachmentRow key={file.id} file={file} downloading={downloadingId === file.id} onDownload={() => download.mutate(file)} />)}</div>
+            {(lesson.attachments ?? []).length > 0 ? <div className="mt-4 space-y-3">{(lesson.attachments ?? []).map((file) => <AttachmentRow key={file.id} file={file} downloading={downloadingId === file.id} onDownload={() => download.mutate(file)} />)}</div>
               : !lesson.pdfFile && !lesson.pdfUrl ? <p className="mt-3 text-sm text-muted">{t('student.noAttachments')}</p> : null}
             {message && <p className="mt-3 text-xs text-muted">{message}</p>}
           </Card>

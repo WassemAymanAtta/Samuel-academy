@@ -189,7 +189,7 @@ async function main() {
         {
           title: 'الدوال والشروط',
           description: 'كتابة الدوال واتخاذ القرارات داخل البرنامج.',
-          videoUrl: 'https://www.youtube.com/watch?v=Er7lqyU69s0',
+          videoUrl: 'https://www.youtube.com/watch?v=N8ap4k_1QEQ',
           pdfUrl: pdf1,
           duration: 27,
         },
@@ -202,21 +202,21 @@ async function main() {
         {
           title: 'اختيار العناصر',
           description: 'querySelector و getElementById عملياً.',
-          videoUrl: 'https://www.youtube.com/watch?v=0ik6X4DJKc4',
+          videoUrl: 'https://www.youtube.com/watch?v=y17RuWkWdn8',
           pdfUrl: pdf2,
           duration: 21,
         },
         {
           title: 'تعديل المحتوى والأنماط',
           description: 'تحديث النصوص والفئات ديناميكياً.',
-          videoUrl: 'https://www.youtube.com/watch?v=GfODpFSrQXQ',
+          videoUrl: 'https://www.youtube.com/watch?v=PkZNo7MFNFg',
           pdfUrl: pdf1,
           duration: 25,
         },
         {
           title: 'أحداث النقر والإدخال',
           description: 'بناء نموذج تفاعلي بسيط.',
-          videoUrl: 'https://www.youtube.com/watch?v=1ZTNk1CcgCw',
+          videoUrl: 'https://www.youtube.com/watch?v=PkZNo7MFNFg',
           pdfUrl: pdf2,
           duration: 29,
         },
@@ -239,14 +239,14 @@ async function main() {
         {
           title: 'الأرقام والنصوص',
           description: 'الأنواع الأساسية والعمليات الحسابية.',
-          videoUrl: 'https://www.youtube.com/watch?v=khKv-8q7YmI',
+          videoUrl: 'https://www.youtube.com/watch?v=Z1Yd7upQsXY',
           pdfUrl: pdf1,
           duration: 22,
         },
         {
           title: 'القوائم والحلقات',
           description: 'تخزين البيانات والتكرار.',
-          videoUrl: 'https://www.youtube.com/watch?v=6f_3YjR8T7o',
+          videoUrl: 'https://www.youtube.com/watch?v=kqtD5dpn9C8',
           pdfUrl: pdf2,
           duration: 26,
         },
@@ -259,14 +259,14 @@ async function main() {
         {
           title: 'تعريف الدوال',
           description: 'تنظيم الكود داخل دوال قابلة لإعادة الاستخدام.',
-          videoUrl: 'https://www.youtube.com/watch?v=Z1PCtIfAi-Q',
+          videoUrl: 'https://www.youtube.com/watch?v=rfscVS0vtbw',
           pdfUrl: pdf1,
           duration: 20,
         },
         {
           title: 'قراءة وكتابة الملفات',
           description: 'التعامل مع ملفات النصوص.',
-          videoUrl: 'https://www.youtube.com/watch?v=Uh2vVnYqb0I',
+          videoUrl: 'https://www.youtube.com/watch?v=rfscVS0vtbw',
           pdfUrl: pdf2,
           duration: 23,
         },
@@ -479,6 +479,27 @@ async function main() {
       priceCents: 3900,
       lessonId: jsUnits[0].lessons[0].id,
       isActive: true,
+    },
+  });
+
+  await prisma.product.create({
+    data: {
+      name: 'باقة اختبار الوحدة الأولى - JavaScript',
+      description: 'وصول دائم لاختبار الوحدة الأولى في JavaScript.',
+      type: 'EXAM_PACKAGE',
+      priceCents: 4900,
+      examId: jsExam.id,
+      isActive: true,
+    },
+  });
+
+  await prisma.discount.create({
+    data: {
+      code: 'SAVE20',
+      percent: 20,
+      description: 'خصم تجريبي 20% للاختبار',
+      isActive: true,
+      maxUses: 100,
     },
   });
 
