@@ -448,7 +448,7 @@ export const ar = {
   'common.academyDesc': 'منصة تعليمية للمواد العلمية',
   'auth.googleLoadFailed': 'تعذر تحميل خدمة Google. تحقق من الاتصال أو استخدم البريد وكلمة المرور.',
   'auth.googleDisabled': 'انتظر انتهاء العملية الحالية...',
-  'auth.googlePendingNote': 'التسجيل بجوجل ينشئ حساب الطالب بحالة Pending، ويُفعّل بعد موافقة الإدارة.',
+  'auth.googlePendingNote': 'تسجيل الدخول بجوجل يفعّل حسابك مباشرة ويدخلك إلى التطبيق بدون انتظار موافقة الإدارة.',
   'admin.status.ACTIVE': 'نشط',
   'admin.status.PENDING': 'قيد المراجعة',
   'admin.status.SUSPENDED': 'موقوف',

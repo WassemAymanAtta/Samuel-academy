@@ -81,7 +81,7 @@ function publicUser(user: { id: string; name: string; email: string; role: strin
  * Issue a fresh session for an authenticated account. Every sign-in path
  * (password or Google) must bump the version so an older token stops working.
  */
-async function issueSession(req: Request, res: Response, user: User) {
+export async function issueSession(req: Request, res: Response, user: User) {
   // Device binding is preserved for Production and can be disabled explicitly
   // on Staging while demo accounts are being tested.
   const deviceId = deviceIdFrom(req);
@@ -193,28 +193,30 @@ authRouter.post(
       if (!user.googleSub) {
         user = await prisma.user.update({ where: { id: user.id }, data: { googleSub: claims.sub } });
       }
+      if (user.status === 'PENDING') {
+        // Owner-approved policy: a verified Google sign-in activates the account
+        // immediately instead of waiting for manual admin approval.
+        user = await prisma.user.update({ where: { id: user.id }, data: { status: 'ACTIVE' } });
+        securityEvent('google_auto_activate', req, { userId: user.id, ipHash: ipHash(req) });
+      }
       if (user.status !== 'ACTIVE') {
         securityEvent('login_failed', req, { reason: `status_${user.status}`, userId: user.id, ipHash: ipHash(req) });
         throw accountStatusError(user.status);
       }
     } else {
-      // Google accounts still follow the same approval rule as normal sign-ups.
+      // Owner-approved policy: Google accounts are active immediately (no admin
+      // approval step) because Google has already verified the email address.
       user = await prisma.user.create({
         data: {
           name: claims.name?.trim() || claims.email.split('@')[0],
           email: claims.email,
           // Random unusable password: the account can only sign in with Google.
           passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 12),
-          status: 'PENDING',
+          status: 'ACTIVE',
           googleSub: claims.sub,
         },
       });
       securityEvent('register', req, { userId: user.id, provider: 'google', ipHash: ipHash(req) });
-      return res.status(201).json({
-        user: publicUser(user),
-        pending: true,
-        message: 'تم إنشاء حسابك بجوجل. سيتم تفعيله بعد موافقة الإدارة.',
-      });
     }
 
     const { fresh, token } = await issueSession(req, res, user);

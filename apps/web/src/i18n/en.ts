@@ -463,7 +463,7 @@ export const en = {
   'common.academyDesc': 'A learning platform for science subjects',
   'auth.googleLoadFailed': 'Could not load Google service. Check your connection or use email and password.',
   'auth.googleDisabled': 'Please wait for the current action to finish...',
-  'auth.googlePendingNote': 'Google sign-up creates a student account with Pending status; it is activated after admin approval.',
+  'auth.googlePendingNote': 'Signing in with Google activates your account immediately and takes you straight to the app.',
   'admin.status.ACTIVE': 'Active',
   'admin.status.PENDING': 'Pending',
   'admin.status.SUSPENDED': 'Suspended',
